@@ -131,6 +131,16 @@ def make_splits(y: np.ndarray, cfg: DataConfig, seed: int) -> Splits:
         # Separate stream from the train/test split so changing one does not reuse the other.
         rng = np.random.default_rng([seed, 1])
         forget = np.sort(rng.choice(train, size=n_forget, replace=False))
+    elif cfg.forget_mode == "weighted":
+        n_forget = int(round(cfg.forget_fraction * len(train)))
+        w = np.asarray(cfg.forget_class_weights, dtype=np.float64)
+        if len(w) <= int(y.max()):
+            raise ValueError("forget_class_weights must have one weight per label")
+        p = w[y[train]]
+        if np.count_nonzero(p) < n_forget or not 0 < n_forget < len(train):
+            raise ValueError("forget_class_weights leave too few eligible training samples")
+        rng = np.random.default_rng([seed, 1])
+        forget = np.sort(rng.choice(train, size=n_forget, replace=False, p=p / p.sum()))
     elif cfg.forget_mode == "class":
         if cfg.forget_class not in set(y.tolist()):
             raise ValueError(f"forget_class {cfg.forget_class} not present in labels")

@@ -20,8 +20,10 @@ from __future__ import annotations
 import argparse
 import json
 import time
+import os
 import traceback
 import warnings
+import zlib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -40,6 +42,7 @@ from .audit import (
     threshold_attack,
     wilson_interval,
 )
+from . import audit_family
 from .checkpoint import save_checkpoint
 from .config import DataConfig, ModelConfig, _build, _is_int, compact_section
 from .data import index_hash, load_dataset, make_splits, save_splits
@@ -76,6 +79,15 @@ class AuditConfig:
     alpha: float = 0.05
     # Target false-positive rate of the sample-level threshold attack.
     sample_fpr: float = 0.1
+    # "legacy": milestone-2 audit only. "m3_holm_two_family_v1": additionally run the frozen
+    # M3 confirmatory family (docs/methodology/statistics/STATISTICAL_PROTOCOL.md).
+    protocol: str = "legacy"
+    n_permutations: int = 9999
+    stratify_by_class: bool = True
+
+
+_AUDIT_OMIT_IF_DEFAULT = {"protocol": "legacy", "n_permutations": 9999, "stratify_by_class": True}
+PROTOCOLS = ("legacy", "m3_holm_two_family_v1")
 
 
 @dataclass(frozen=True)
@@ -98,8 +110,6 @@ class ControlledConfig:
             raise ValueError("base_seed must be an int and replicates an int >= 1")
         self.data.validate()
         self.model.validate()
-        if self.data.forget_mode != "random":
-            raise ValueError("controlled experiments support forget_mode='random' only")
         if self.data.audit_size <= 0:
             raise ValueError("controlled experiments need data.audit_size > 0")
         if self.model.kind != "mlp" or self.model.preprocessing != "constant":
@@ -124,6 +134,12 @@ class ControlledConfig:
             if not isinstance(m.get("params", {}), dict):
                 raise ValueError("unlearning.methods[].params must be a mapping")
             seen.add(name)
+        if self.audit.protocol not in PROTOCOLS:
+            raise ValueError(f"audit.protocol must be one of {PROTOCOLS}")
+        if not _is_int(self.audit.n_permutations) or self.audit.n_permutations < 99:
+            raise ValueError("audit.n_permutations must be an int >= 99")
+        if self.data.forget_mode not in ("random", "weighted"):
+            raise ValueError("controlled experiments support forget_mode 'random' or 'weighted'")
         if not 0 < self.audit.alpha < 1 or not 0 < self.audit.sample_fpr < 1:
             raise ValueError("audit.alpha and audit.sample_fpr must be in (0, 1)")
 
@@ -131,6 +147,10 @@ class ControlledConfig:
         d = asdict(self)
         d["data"] = compact_section("data", d["data"])
         d["model"] = compact_section("model", d["model"])
+        d["audit"] = {a: v for a, v in d["audit"].items()
+                      if not (a in _AUDIT_OMIT_IF_DEFAULT and v == _AUDIT_OMIT_IF_DEFAULT[a])}
+        if d["data"].get("forget_class_weights") is not None:
+            d["data"]["forget_class_weights"] = list(d["data"]["forget_class_weights"])
         d["unlearning"]["finetune_epochs"] = list(self.unlearning.finetune_epochs)
         # Omitted while empty so milestone-2 config hashes stay unchanged.
         if self.unlearning.methods:
@@ -192,6 +212,10 @@ def controlled_config_from_dict(raw: dict[str, Any]) -> ControlledConfig:
     if "methods" in un:
         un["methods"] = tuple(dict(m) for m in (un["methods"] or []))
     unlearning = _build(UnlearningConfig, un, "unlearning")
+    if isinstance(data.forget_class_weights, list):
+        from dataclasses import replace
+
+        data = replace(data, forget_class_weights=tuple(data.forget_class_weights))
     audit = _build(AuditConfig, raw.pop("audit", {}) or {}, "audit")
     cfg = _build(
         ControlledConfig,
@@ -334,6 +358,20 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
         row["attack_nominal_fpr"] = nominal_fpr(len(cal), cfg.audit.sample_fpr)
         row["frac_zero_loss_forget"] = float(np.mean(member == 0.0))
 
+        if cfg.audit.protocol == "m3_holm_two_family_v1":
+            perm_seed = [seeds["split"], 7, zlib.crc32(name.encode())]
+            fam = audit_family.audit(
+                member, ev, cal, y[splits.forget], y[splits.audit_eval], seed=perm_seed,
+                n_perm=cfg.audit.n_permutations, stratify=cfg.audit.stratify_by_class)
+            row["family_verdict"] = fam.verdict
+            row["family_perm_seed"] = perm_seed
+            row["family_p_under"] = fam.p_under
+            row["family_p_over"] = fam.p_over
+            row["family_holm_under"] = fam.holm_under
+            row["family_holm_over"] = fam.holm_over
+            row["family_effects"] = fam.effects
+            row["family_diagnostics"] = fam.diagnostics
+
         if name != REFERENCE:
             ref = proba[REFERENCE]
             ref_loss = per_sample_loss(ref, y, labels)
@@ -385,8 +423,13 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
     def stat(values):
         v = np.asarray(values, dtype=float)
         lo, hi = bootstrap_mean_ci(v, n_boot=B, seed=0)
-        return {"mean": float(v.mean()), "std": float(v.std(ddof=1)) if len(v) > 1 else 0.0,
-                "ci95": [lo, hi], "n": int(len(v))}
+        out = {"mean": float(v.mean()), "std": float(v.std(ddof=1)) if len(v) > 1 else 0.0,
+               "ci95": [lo, hi], "n": int(len(v))}
+        if len(v) > 1:
+            # Student-t interval: primary for means of replicate quantities under the M3
+            # protocol (the percentile bootstrap "ci95" under-covers at small n).
+            out["ci95_t"] = list(audit_family.t_interval(v)) if v.std() > 0 else [float(v.mean())] * 2
+        return out
 
     per_condition = {}
     for c in cfg.conditions:
@@ -409,13 +452,20 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
                 m: stat([by[(r, c)][m] - by[(r, "reference_b")][m] for r in reps])
                 for m in PAIRED_VS_REFERENCE_B
             }
+        if cfg.audit.protocol == "m3_holm_two_family_v1":
+            entry["family"] = _family_rates(cond_rows)
         per_condition[c] = entry
 
     absent = [c for c in cfg.conditions if ground_truth(c) == "absent"]
     present = [c for c in cfg.conditions if ground_truth(c).startswith("present")]
+    family_validation = None
+    if cfg.audit.protocol == "m3_holm_two_family_v1":
+        family_validation = _family_validation(per_condition, [by[(r, REFERENCE)] for r in reps])
     return {
         "n_replicates_ok": len(reps),
         "failed_replicates": failed,
+        "protocol": cfg.audit.protocol,
+        "family_validation": family_validation,
         "alpha": cfg.audit.alpha,
         "sample_fpr_target": cfg.audit.sample_fpr,
         "per_condition": per_condition,
@@ -448,7 +498,83 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
     }
 
 
-def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None) -> Path:
+VERDICTS = (audit_family.VERDICT_UNDER, audit_family.VERDICT_OVER,
+            audit_family.VERDICT_BOTH, audit_family.VERDICT_NONE)
+
+
+def _rate(k: int, n: int) -> dict:
+    lo, hi = wilson_interval(k, n)
+    cp_lo, cp_hi = audit_family.clopper_pearson_interval(k, n)
+    from scipy import stats as _st
+
+    cp_upper_one_sided = 1.0 if k == n else float(_st.beta.ppf(0.95, k + 1, n - k))
+    return {"k": k, "n": n, "rate": k / n, "wilson95": [lo, hi],
+            "clopper_pearson95": [cp_lo, cp_hi], "cp_one_sided_upper95": cp_upper_one_sided}
+
+
+def _family_rates(cond_rows: list[dict]) -> dict:
+    n = len(cond_rows)
+    out = {"verdicts": {v: _rate(sum(x["family_verdict"] == v for x in cond_rows), n) for v in VERDICTS}}
+    out["any_non_none"] = _rate(sum(x["family_verdict"] != audit_family.VERDICT_NONE for x in cond_rows), n)
+    for fam in ("under", "over"):
+        out[f"holm_{fam}_rejects"] = _rate(
+            sum(any(v["reject"] for v in x[f"family_holm_{fam}"].values()) for x in cond_rows), n)
+    out["option_minP_any_non_none"] = _rate(
+        sum(x["family_diagnostics"]["option_minP_verdict"] != audit_family.VERDICT_NONE
+            for x in cond_rows), n)
+    return out
+
+
+def _family_validation(per_condition: dict, ref_rows: list[dict]) -> dict:
+    """Pre-specified validity check (protocol section 7.2) plus uniformity diagnostics."""
+    from scipy import stats as _st
+
+    fr = per_condition[REFERENCE]["family"]["any_non_none"]
+    ks = {}
+    for stat_name in ("mw_rank", "capped_mean"):
+        for fam in ("under", "over"):
+            p = [x[f"family_p_{fam}"][stat_name] for x in ref_rows]
+            ks[f"{stat_name}_{fam}"] = float(_st.kstest(p, "uniform").pvalue) if len(p) > 1 else None
+    return {
+        "criterion": "one-sided Clopper-Pearson 95% upper bound of reference_a false-verdict rate < 0.10",
+        "reference_a_false_verdict": fr,
+        "criterion_met": bool(fr["cp_one_sided_upper95"] < 0.10),
+        "reference_b_false_verdict_replication": per_condition["reference_b"]["family"]["any_non_none"],
+        "ks_uniformity_reference_a_pvalues": ks,
+        "note": "T3 (high_tail) is discrete and conservative; its p-values are not uniform by design.",
+    }
+
+
+def _replicate_job(job):
+    """Top-level (picklable) worker: one replicate in a subprocess, BLAS limited to 1 thread."""
+    cfg, r, s, run_dir = job
+    from threadpoolctl import threadpool_limits
+
+    with threadpool_limits(1):
+        X, y = load_dataset(cfg.data.name)
+        return _run_one(cfg, X, y, np.unique(y), r, s, Path(run_dir))
+
+
+def _run_one(cfg, X, y, labels, r, s, run_dir):
+    t_rep = time.perf_counter()
+    try:
+        splits, rep_rows = run_replicate(cfg, X, y, labels, r, s, run_dir)
+        entry = {"replicate": r, "seeds": s, "split_sha256": splits.hash(),
+                 "sizes": {k: int(len(v)) for k, v in splits.as_dict().items()},
+                 "status": "ok"}
+    except Exception as exc:  # record, never silently drop
+        rep_rows = [{"replicate": r, "status": "failed", "error": repr(exc),
+                     "traceback": traceback.format_exc()}]
+        entry = {"replicate": r, "seeds": s, "status": "failed", "error": repr(exc)}
+    entry["seconds"] = time.perf_counter() - t_rep
+    return entry, rep_rows
+
+
+def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None,
+                   workers: int = 1, single_thread: bool = False) -> Path:
+    """Run all replicates. workers > 1 runs replicates in subprocesses, each with BLAS
+    limited to one thread; single_thread=True applies the same limit in-process, so serial
+    and parallel runs give identical numbers."""
     t0 = time.perf_counter()
     cfg_hash = cfg.hash()
     if run_dir is None:
@@ -469,22 +595,24 @@ def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None) -> 
         "environment": environment_info(),
         "dataset": {"name": cfg.data.name, "n_samples": int(len(y)), "sha256": dataset_hash(X, y)},
         "conditions": {c: ground_truth(c) for c in cfg.conditions},
+        "execution": {"workers": workers, "blas_threads_limited_to_1": bool(workers > 1 or single_thread)},
         "replicates": [],
     }
     rows: list[dict] = []
+    if workers > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        pool = ProcessPoolExecutor(max_workers=workers)
+        results = pool.map(_replicate_job, [(cfg, r, s, str(run_dir)) for r, s in enumerate(seeds)])
+    else:
+        pool = None
+        if single_thread:
+            from threadpoolctl import threadpool_limits
+
+            limiter = threadpool_limits(1)
+        results = (_run_one(cfg, X, y, labels, r, s, run_dir) for r, s in enumerate(seeds))
     with open(run_dir / "results.jsonl", "w", encoding="utf-8") as out:
-        for r, s in enumerate(seeds):
-            t_rep = time.perf_counter()
-            try:
-                splits, rep_rows = run_replicate(cfg, X, y, labels, r, s, run_dir)
-                entry = {"replicate": r, "seeds": s, "split_sha256": splits.hash(),
-                         "sizes": {k: int(len(v)) for k, v in splits.as_dict().items()},
-                         "status": "ok"}
-            except Exception as exc:  # record, never silently drop
-                rep_rows = [{"replicate": r, "status": "failed", "error": repr(exc),
-                             "traceback": traceback.format_exc()}]
-                entry = {"replicate": r, "seeds": s, "status": "failed", "error": repr(exc)}
-            entry["seconds"] = time.perf_counter() - t_rep
+        for r, (entry, rep_rows) in enumerate(results):  # map() preserves replicate order
             manifest["replicates"].append(entry)
             for row in rep_rows:
                 out.write(json.dumps(row, sort_keys=True) + "\n")
@@ -492,6 +620,10 @@ def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None) -> 
             rows.extend(rep_rows)
             print(f"[controlled] replicate {r + 1}/{cfg.replicates} {entry['status']} "
                   f"({entry['seconds']:.1f}s)", flush=True)
+    if pool is not None:
+        pool.shutdown()
+    elif single_thread:
+        limiter.unregister()
 
     summary = summarize(cfg, rows)
     summary["total_seconds"] = time.perf_counter() - t0
@@ -507,8 +639,13 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--config", required=True)
     p.add_argument("--run-dir", default=None, help="explicit output dir (must not exist)")
+    p.add_argument("--workers", type=int, default=1,
+                   help="parallel replicate processes (BLAS limited to 1 thread each)")
+    p.add_argument("--single-thread", action="store_true",
+                   help="limit BLAS to 1 thread in-process (numbers match --workers > 1)")
     args = p.parse_args(argv)
-    run_controlled(load_controlled_config(args.config), args.run_dir)
+    run_controlled(load_controlled_config(args.config), args.run_dir,
+                   workers=args.workers, single_thread=args.single_thread)
 
 
 if __name__ == "__main__":

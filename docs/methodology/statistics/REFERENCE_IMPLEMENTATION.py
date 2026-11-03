@@ -123,6 +123,37 @@ def stratified_tail_count_exact(f_flags, e_flags, f_strata, e_strata) -> tuple[f
 
 
 # ---------------------------------------------------------------- multiplicity
+def minp_family_pvalues(obs: np.ndarray, null: np.ndarray) -> tuple[float, float]:
+    """OPTION (post-hoc, not in the frozen family unless adopted): permutation min-P
+    (Tippett combination calibrated on the same permutations; Westfall & Young 1993 style).
+
+    obs: (m,) observed S_F for m statistics; null: (B, m) the same statistics under the
+    SAME B permutations. All m statistics test the SAME null (within-class
+    exchangeability), so the family-level test "reject if any statistic is extreme" can be
+    calibrated exactly on the joint permutation distribution, without a Bonferroni/Holm
+    loss. Returns (p_under, p_over) for the family.
+    """
+    null = np.asarray(null, dtype=np.float64)
+    obs = np.asarray(obs, dtype=np.float64)
+    b = null.shape[0]
+    out = []
+    for sign in (1.0, -1.0):                          # under: small S; over: large S
+        z = sign * null
+        zo = sign * obs
+        srt = np.sort(z, axis=0)
+        tol = 1e-9 * np.maximum(1.0, np.abs(zo))
+        # p of the observed and of each permuted vector, against the B permuted values
+        p_obs = (1 + np.array([np.searchsorted(srt[:, j], zo[j] + tol[j], side="right")
+                               for j in range(len(zo))])) / (b + 1)
+        p_null = np.empty_like(z)
+        for j in range(z.shape[1]):
+            p_null[:, j] = (1 + np.searchsorted(srt[:, j], z[:, j] + 1e-9 * np.maximum(1, np.abs(z[:, j])),
+                                                side="right")) / (b + 1)
+        m_obs, m_null = p_obs.min(), p_null.min(axis=1)
+        out.append((1 + int(np.sum(m_null <= m_obs + 1e-12))) / (b + 1))
+    return out[0], out[1]
+
+
 def holm(pvalues, alpha: float) -> tuple[np.ndarray, np.ndarray]:
     """Holm (1979) step-down. Returns (reject flags, Holm-adjusted p-values)."""
     p = np.asarray(pvalues, dtype=np.float64)
@@ -187,10 +218,11 @@ def audit(forget_loss, eval_loss, cal_loss, forget_labels, eval_labels, *, seed,
     perm = stratified_permutations(strata, n_perm, rng)
     fpos = perm[:, :nf]                 # pooled positions that land in F under each permutation
 
-    p_under, p_over, effects = {}, {}, {}
+    p_under, p_over, effects, nulls, obss = {}, {}, {}, {}, {}
     for name, phi in scores.items():
         obs = float(phi[:nf].sum())
         null = phi[fpos].sum(axis=1)
+        nulls[name], obss[name] = null, obs
         p_under[name], p_over[name] = perm_pvalues(obs, null)
         effects[name] = float(phi[nf:].mean() - phi[:nf].mean())  # mean_E - mean_F (> 0: F lower)
     if exact_tail:
@@ -218,6 +250,11 @@ def audit(forget_loss, eval_loss, cal_loss, forget_labels, eval_labels, *, seed,
         "tail_frac_eval": float(np.mean(le > calibration_quantile(lc, TAIL_QUANTILE))),
         "max_forget_loss": float(lf.max()),
     }
+    mp_u, mp_o = minp_family_pvalues(np.array([obss[k] for k in CONFIRMATORY]),
+                                     np.stack([nulls[k] for k in CONFIRMATORY], axis=1))
+    diag["option_minP_family_p_under"] = mp_u
+    diag["option_minP_family_p_over"] = mp_o
+    diag["option_minP_verdict"] = verdict(mp_u <= alpha_under, mp_o <= alpha_over)
     return AuditResult(
         verdict=verdict(bool(ru.any()), bool(ro.any())),
         p_under=p_under, p_over=p_over,
@@ -351,6 +388,7 @@ def _self_check() -> None:
     rej_u = {k: 0 for k in CONFIRMATORY}
     rej_o = {k: 0 for k in CONFIRMATORY}
     fam_any = 0
+    fam_minp = 0
     for t in range(n_rep):
         lab = rng.integers(0, 10, 108 + 180 + 180)
         tail = rng.random(len(lab)) < (0.03 + 0.02 * lab)
@@ -361,11 +399,18 @@ def _self_check() -> None:
             rej_u[k] += res.p_under[k] <= 0.05
             rej_o[k] += res.p_over[k] <= 0.05
         fam_any += res.verdict != VERDICT_NONE
+        fam_minp += res.diagnostics["option_minP_verdict"] != VERDICT_NONE
     se = math.sqrt(0.05 * 0.95 / n_rep)
     check(f"per-test size <= 0.05 + 3SE (under {rej_u}, over {rej_o}; n={n_rep})",
           all(v / n_rep <= 0.05 + 3 * se for v in list(rej_u.values()) + list(rej_o.values())))
     check(f"family-wise false-verdict rate {fam_any / n_rep:.3f} <= 0.05 + 3SE",
           fam_any / n_rep <= 0.05 + 3 * se)
+    check(f"min-P option false-verdict rate {fam_minp / n_rep:.3f} <= 0.05 + 3SE",
+          fam_minp / n_rep <= 0.05 + 3 * se)
+    # min-P with one statistic reduces to that statistic's own permutation p-value
+    nul = rng.normal(size=(999, 1)); ob = np.array([-1.5])
+    check("min-P with m=1 equals the single-statistic p",
+          abs(minp_family_pvalues(ob, nul)[0] - perm_pvalues(ob[0], nul[:, 0])[0]) < 2e-3)
 
     # 7. direction: members with fewer high-loss samples -> under-forgetting verdict
     lab = rng.integers(0, 10, 468)

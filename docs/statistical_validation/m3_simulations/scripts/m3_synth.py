@@ -33,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 REF = HERE.parents[2] / "methodology" / "statistics" / "REFERENCE_IMPLEMENTATION.py"
 _spec = importlib.util.spec_from_file_location("refimpl", REF)
 ri = importlib.util.module_from_spec(_spec)
+sys.modules["refimpl"] = ri
 _spec.loader.exec_module(ri)
 
 OUT = HERE.parent / "results" / "synth_pvalues"
@@ -107,8 +108,8 @@ SCEN = {
     "O_tailmass_out1": dict(kind="O", mem=dict(tail_mult=2.3), outliers=(1, 1e-8)),
     "O_tailmass_out3": dict(kind="O", mem=dict(tail_mult=2.3), outliers=(3, 1e-8)),
 }
-N_TRIALS = {s: (2500 if s in ("H0", "H0_logn") or s.startswith("shift") else
-                1500 if s.startswith("H0_out") else 1000) for s in SCEN}
+N_TRIALS = {s: (2500 if s in ("H0", "H0_logn") else 2000 if s.startswith("shift") else
+                1000) for s in SCEN}
 
 
 def class_counts(rng, n, weights=None):
@@ -153,7 +154,7 @@ def candidate_pvalues(lf, le, lc, yf, ye, rng):
 
 
 def run_task(args):
-    scen, si, n_f, chunk, n_trials = args
+    scen, si, n_f, chunk, n_trials, out = args
     cfg = SCEN[scen]
     rng = np.random.default_rng(np.random.SeedSequence([20261104, list(SCEN).index(scen), si, chunk]))
     regime = cfg.get("regime", "tailbody")
@@ -170,7 +171,7 @@ def run_task(args):
             lf[rng.choice(n_f, k, replace=False)] = v
         PU[t], PO[t] = candidate_pvalues(lf, le, lc, yf, ye, rng)
         LEG[t] = stats.mannwhitneyu(lf, le, alternative="less").pvalue
-    np.savez(OUT / f"{scen}__n{n_f}__c{chunk}.npz", pu=PU, po=PO, legacy_mw=LEG)
+    np.savez(Path(out) / f"{scen}__n{n_f}__c{chunk}.npz", pu=PU, po=PO, legacy_mw=LEG)
     return scen, n_f, chunk, n_trials
 
 
@@ -179,8 +180,9 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--workers", type=int, default=6)
     a = ap.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "candidates.txt").write_text("\n".join(CANDS))
+    out = OUT.parent / "synth_quick" if a.quick else OUT
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "candidates.txt").write_text("\n".join(CANDS))
     tasks = []
     for scen in SCEN:
         for si, n_f in enumerate(SIZES):
@@ -188,8 +190,8 @@ def main():
             per = 250
             for chunk in range((total + per - 1) // per):
                 n = min(per, total - chunk * per)
-                if not (OUT / f"{scen}__n{n_f}__c{chunk}.npz").exists() or a.quick:
-                    tasks.append((scen, si, n_f, chunk, n))
+                if not (out / f"{scen}__n{n_f}__c{chunk}.npz").exists() or a.quick:
+                    tasks.append((scen, si, n_f, chunk, n, str(out)))
     t0 = time.perf_counter()
     print(f"{len(tasks)} tasks", flush=True)
     with ProcessPoolExecutor(max_workers=a.workers) as ex:

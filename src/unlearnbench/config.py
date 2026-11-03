@@ -14,14 +14,14 @@ from typing import Any
 import yaml
 
 DATASETS = ("digits", "iris", "wine", "breast_cancer")
-FORGET_MODES = ("random", "class")
+FORGET_MODES = ("random", "class", "weighted")
 MODEL_KINDS = ("logreg", "mlp")
 PREPROCESSING = ("standard", "constant")
 
 # Fields added after milestone 1. They are omitted from to_dict()/hash() while at their
 # default, so milestone-1 config hashes (and therefore existing runs) stay valid.
 _OMIT_IF_DEFAULT = {
-    "data": {"audit_size": 0.0, "audit_cal_fraction": 0.5},
+    "data": {"audit_size": 0.0, "audit_cal_fraction": 0.5, "forget_class_weights": None},
     "model": {"preprocessing": "standard", "input_scale": None},
 }
 
@@ -49,6 +49,10 @@ class DataConfig:
     audit_size: float = 0.0
     # Fraction of the audit pool used to calibrate attack thresholds; the rest is for evaluation.
     audit_cal_fraction: float = 0.5
+    # forget_mode="weighted": per-class sampling weights (index = label) for drawing the forget
+    # set from train. Creates a class-mix difference between forget and the audit pool
+    # (a controlled distribution-shift experiment). Within a class the draw stays uniform.
+    forget_class_weights: tuple[float, ...] | None = None
 
     def validate(self) -> None:
         if self.name not in DATASETS:
@@ -57,12 +61,20 @@ class DataConfig:
             raise ValueError("data.test_size must be in (0, 1)")
         if self.forget_mode not in FORGET_MODES:
             raise ValueError(f"data.forget_mode must be one of {FORGET_MODES}")
-        if self.forget_mode == "random" and not 0.0 < self.forget_fraction < 1.0:
+        if self.forget_mode in ("random", "weighted") and not 0.0 < self.forget_fraction < 1.0:
             raise ValueError("data.forget_fraction must be in (0, 1)")
+        w = self.forget_class_weights
+        if self.forget_mode == "weighted":
+            if not w or any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in w) \
+                    or sum(w) <= 0:
+                raise ValueError("data.forget_class_weights (non-negative, not all zero) required "
+                                 "for forget_mode='weighted'")
+        elif w is not None:
+            raise ValueError("data.forget_class_weights is only valid with forget_mode='weighted'")
         if self.forget_mode == "class" and not _is_int(self.forget_class):
             raise ValueError("data.forget_class (int) is required when forget_mode='class'")
-        if self.forget_mode == "random" and self.forget_class is not None:
-            raise ValueError("data.forget_class must be null when forget_mode='random'")
+        if self.forget_mode != "class" and self.forget_class is not None:
+            raise ValueError("data.forget_class is only valid when forget_mode='class'")
         if not 0.0 <= self.audit_size < 1.0 or self.test_size + self.audit_size >= 1.0:
             raise ValueError("data.audit_size must be in [0, 1) with test_size + audit_size < 1")
         if not 0.0 < self.audit_cal_fraction < 1.0:
