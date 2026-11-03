@@ -134,3 +134,24 @@ def test_report_builds(serial_run):
     assert "Validity check" in text and "not** evidence of forgetting" in text
     for f in ("verdicts.png", "tradeoff.png", "null_pvalues.png"):
         assert (path.parent / f).stat().st_size > 1000
+
+
+def test_reference_calibrated_family(tmp_path):
+    raw = {**RAW, "audit": {**RAW["audit"], "reference_calibrated_family": True}}
+    run = run_controlled(controlled_config_from_dict(raw), tmp_path / "rc", single_thread=True)
+    rows = _rows(run)
+    assert all("rc_verdict" in r for r in rows if r["condition"] != "reference_b")
+    assert all("rc_verdict" not in r for r in rows if r["condition"] == "reference_b")
+    s = json.loads((run / "summary.json").read_text())
+    assert "reference_calibrated" in s["family_validation"]
+    assert "rc_family" not in s["per_condition"]["reference_b"]
+    # primary family unchanged by enabling the secondary family
+    base = {(r["replicate"], r["condition"]): r["family_p_under"] for r in rows}
+    run2 = run_controlled(controlled_config_from_dict(RAW), tmp_path / "base", single_thread=True)
+    assert base == {(r["replicate"], r["condition"]): r["family_p_under"] for r in _rows(run2)}
+
+
+def test_reference_calibrated_requires_m3():
+    raw = {**RAW, "audit": {"reference_calibrated_family": True}}
+    with pytest.raises(ValueError):
+        controlled_config_from_dict(raw)

@@ -1,0 +1,11 @@
+reference-calibrated family, 40 replicates (EXPLORATORY)
+  reference_a      any= 2/40 [0.014,0.165]  RESIDUAL=2, OVER=0, DISTRIBUTIONAL=0
+  original         any=31/40 [0.625,0.877]  RESIDUAL=31, OVER=0, DISTRIBUTIONAL=0
+  dup3_stress      any=33/40 [0.681,0.913]  RESIDUAL=33, OVER=0, DISTRIBUTIONAL=0
+  finetune_k1      any=31/40 [0.625,0.877]  RESIDUAL=31, OVER=0, DISTRIBUTIONAL=0
+  finetune_k5      any=29/40 [0.572,0.839]  RESIDUAL=29, OVER=0, DISTRIBUTIONAL=0
+  finetune_k20     any=22/40 [0.398,0.693]  RESIDUAL=22, OVER=0, DISTRIBUTIONAL=0
+  neggrad_plus     any=26/40 [0.495,0.779]  RESIDUAL=26, OVER=0, DISTRIBUTIONAL=0
+  neggrad_plus_e5  any=17/40 [0.285,0.578]  RESIDUAL=17, OVER=0, DISTRIBUTIONAL=0
+  scrub            any= 6/40 [0.071,0.291]  RESIDUAL=5, OVER=1, DISTRIBUTIONAL=0
+  gradient_ascent  any= 1/40 [0.004,0.129]  RESIDUAL=1, OVER=0, DISTRIBUTIONAL=0

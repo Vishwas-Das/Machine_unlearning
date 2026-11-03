@@ -84,9 +84,15 @@ class AuditConfig:
     protocol: str = "legacy"
     n_permutations: int = 9999
     stratify_by_class: bool = True
+    # Secondary family (reference-access auditor): the same tests applied to
+    # d_i = loss_audited(i) - loss_auditor_reference(i), with reference_b as the auditor's
+    # independently retrained reference. Reported separately; never combined with the primary.
+    reference_calibrated_family: bool = False
 
 
-_AUDIT_OMIT_IF_DEFAULT = {"protocol": "legacy", "n_permutations": 9999, "stratify_by_class": True}
+_AUDIT_OMIT_IF_DEFAULT = {"protocol": "legacy", "n_permutations": 9999, "stratify_by_class": True,
+                          "reference_calibrated_family": False}
+AUDITOR_REFERENCE = "reference_b"
 PROTOCOLS = ("legacy", "m3_holm_two_family_v1")
 
 
@@ -136,6 +142,8 @@ class ControlledConfig:
             seen.add(name)
         if self.audit.protocol not in PROTOCOLS:
             raise ValueError(f"audit.protocol must be one of {PROTOCOLS}")
+        if self.audit.reference_calibrated_family and self.audit.protocol == "legacy":
+            raise ValueError("audit.reference_calibrated_family requires the m3 protocol")
         if not _is_int(self.audit.n_permutations) or self.audit.n_permutations < 99:
             raise ValueError("audit.n_permutations must be an int >= 99")
         if self.data.forget_mode not in ("random", "weighted"):
@@ -372,6 +380,24 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
             row["family_effects"] = fam.effects
             row["family_diagnostics"] = fam.diagnostics
 
+        if cfg.audit.reference_calibrated_family and name != AUDITOR_REFERENCE:
+            # d_i: audited loss minus the auditor reference's loss on the same sample. Under
+            # H0 (audited model and auditor reference both depend on the data only through
+            # retain), d is within-class exchangeable over forget u audit -> exact test.
+            d = loss - per_sample_loss(proba[AUDITOR_REFERENCE], y, labels)
+            rc_seed = [seeds["split"], 13, zlib.crc32(name.encode())]
+            rc = audit_family.audit(
+                d[splits.forget], d[splits.audit_eval], d[splits.audit_cal],
+                y[splits.forget], y[splits.audit_eval], seed=rc_seed,
+                n_perm=cfg.audit.n_permutations, stratify=cfg.audit.stratify_by_class)
+            row["rc_verdict"] = rc.verdict
+            row["rc_perm_seed"] = rc_seed
+            row["rc_p_under"] = rc.p_under
+            row["rc_p_over"] = rc.p_over
+            row["rc_holm_under"] = rc.holm_under
+            row["rc_holm_over"] = rc.holm_over
+            row["rc_effects"] = rc.effects
+
         if name != REFERENCE:
             ref = proba[REFERENCE]
             ref_loss = per_sample_loss(ref, y, labels)
@@ -454,6 +480,8 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
             }
         if cfg.audit.protocol == "m3_holm_two_family_v1":
             entry["family"] = _family_rates(cond_rows)
+        if cfg.audit.reference_calibrated_family and c != AUDITOR_REFERENCE:
+            entry["rc_family"] = _family_rates(cond_rows, prefix="rc")
         per_condition[c] = entry
 
     absent = [c for c in cfg.conditions if ground_truth(c) == "absent"]
@@ -461,6 +489,14 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
     family_validation = None
     if cfg.audit.protocol == "m3_holm_two_family_v1":
         family_validation = _family_validation(per_condition, [by[(r, REFERENCE)] for r in reps])
+        if cfg.audit.reference_calibrated_family:
+            fr = per_condition[REFERENCE]["rc_family"]["any_non_none"]
+            family_validation["reference_calibrated"] = {
+                "criterion": "one-sided Clopper-Pearson 95% upper bound of reference_a RC "
+                             "false-verdict rate < 0.10 (auditor reference = reference_b)",
+                "reference_a_false_verdict": fr,
+                "criterion_met": bool(fr["cp_one_sided_upper95"] < 0.10),
+            }
     return {
         "n_replicates_ok": len(reps),
         "failed_replicates": failed,
@@ -512,13 +548,15 @@ def _rate(k: int, n: int) -> dict:
             "clopper_pearson95": [cp_lo, cp_hi], "cp_one_sided_upper95": cp_upper_one_sided}
 
 
-def _family_rates(cond_rows: list[dict]) -> dict:
+def _family_rates(cond_rows: list[dict], prefix: str = "family") -> dict:
     n = len(cond_rows)
-    out = {"verdicts": {v: _rate(sum(x["family_verdict"] == v for x in cond_rows), n) for v in VERDICTS}}
-    out["any_non_none"] = _rate(sum(x["family_verdict"] != audit_family.VERDICT_NONE for x in cond_rows), n)
+    out = {"verdicts": {v: _rate(sum(x[f"{prefix}_verdict"] == v for x in cond_rows), n) for v in VERDICTS}}
+    out["any_non_none"] = _rate(sum(x[f"{prefix}_verdict"] != audit_family.VERDICT_NONE for x in cond_rows), n)
     for fam in ("under", "over"):
         out[f"holm_{fam}_rejects"] = _rate(
-            sum(any(v["reject"] for v in x[f"family_holm_{fam}"].values()) for x in cond_rows), n)
+            sum(any(v["reject"] for v in x[f"{prefix}_holm_{fam}"].values()) for x in cond_rows), n)
+    if prefix != "family":
+        return out
     out["option_minP_any_non_none"] = _rate(
         sum(x["family_diagnostics"]["option_minP_verdict"] != audit_family.VERDICT_NONE
             for x in cond_rows), n)

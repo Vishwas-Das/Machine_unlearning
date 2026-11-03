@@ -48,3 +48,19 @@ None of these changes the reported statistics.
 - **Hashes:** the field is omitted from the config hash when empty, so the milestone-2 config hashes are unchanged (`c2bd8670…`, `1a33c505…`).
 - **New seed:** a per-replicate `unlearn` seed was appended. Seed derivation is prefix-stable, so existing seeds are unchanged.
 - **Regression:** I reran the pilot config (`runs/pilot_regression_m3`) and compared it with `runs/pilot_a`. All 40 result rows are identical except `mia_auc` for original and unchanged_control, which differs by 1 ulp: 0.5411008230452675 vs …674. That comes from the rank-based AUC (decision D4) and is a floating-point difference, not a statistical one.
+
+## D7 — 2026-11-04 — Statistical protocol choices (pre-freeze)
+
+1. **Primary confirmatory family = the Statistical Scientist's draft, unchanged.**
+   - Class-stratified permutation tests, T1 (rank sum), T2 (capped mean, cap at the 0.95 audit_cal quantile) and T3 (high-tail count above the 0.90 quantile; exact).
+   - Two one-sided families, under- and over-forgetting, each at α = 0.025, with Holm within each.
+   - The selection criteria were hashed before evaluation (`logs/00_prespec_hash.log`).
+2. **Permutation min-P stays a diagnostic.** It was proposed post hoc after seeing power numbers, and the approved strategy names Holm. It is reported in every run but does not decide anything.
+3. **Secondary reference-calibrated family (`audit.reference_calibrated_family`) added after exploratory E1** (see `docs/experiments/M3_EXPLORATORY_RESULTS.md` §4).
+   - It is a separate threat model (the auditor has an independent retrain, `reference_b`).
+   - It has a separate validity criterion and is never combined with the primary verdict.
+   - The primary family is unaffected (tested).
+4. **Gradient ascent shows that a NONE verdict can hide global degradation.**
+   - Verdicts are always reported alongside the utility metrics. A NONE verdict with a large utility drop is not a pass.
+   - The over-forgetting direction tests only *forget-specific* abnormality.
+5. **Replicates:** R = 300 per confirmatory experiment, following the Statistical Scientist's precision analysis (TEST_VALIDITY_REPORT §7). Exploratory runs confirmed a cost of about 9 s per replicate on one core.

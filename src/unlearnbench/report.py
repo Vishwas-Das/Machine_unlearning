@@ -94,7 +94,9 @@ def fig_tradeoff(summary: dict, out: Path) -> None:
     fig, ax = plt.subplots(figsize=(7.5, 4.8), facecolor=SURFACE)
     _style(ax)
     seen = set()
-    for c in _ordered_conditions(summary):
+    # Staggered label offsets (points) so neighbouring labels do not collide.
+    offsets = [(6, 6), (6, -12), (-6, 14), (-6, -20), (8, 22), (8, -28)]
+    for i, c in enumerate(_ordered_conditions(summary)):
         e = pc[c]
         g = "present" if e["ground_truth_influence"].startswith("present") else e["ground_truth_influence"]
         x, yv = e["forget_mean_loss"], e["test_accuracy"]
@@ -103,8 +105,10 @@ def fig_tradeoff(summary: dict, out: Path) -> None:
         ax.errorbar(x["mean"], yv["mean"], xerr=xe, yerr=ye, fmt="o", ms=6, color=groups[g],
                     mec=SURFACE, mew=1.5, elinewidth=1, label=None if g in seen else f"influence {g}")
         seen.add(g)
-        ax.annotate(c, (x["mean"], yv["mean"]), xytext=(5, 4), textcoords="offset points",
-                    fontsize=7, color=INK_2)
+        dx, dy = offsets[i % len(offsets)]
+        ax.annotate(c, (x["mean"], yv["mean"]), xytext=(dx, dy), textcoords="offset points",
+                    fontsize=7, color=INK_2, ha="left" if dx > 0 else "right",
+                    arrowprops={"arrowstyle": "-", "color": GRID, "lw": 0.6})
     ax.set_xscale("log")
     ax.set_xlabel("mean forget-set loss (log scale; reference models ≈ 'what forgetting looks like')",
                   color=INK_2, fontsize=8)
@@ -199,6 +203,25 @@ def build_report(run_dir: str | Path, figures: bool = True) -> Path:
             f"{v['RESIDUAL_MEMBERSHIP_DETECTED']['rate']:.3f} | {v['OVER_FORGETTING_DETECTED']['rate']:.3f} | "
             f"{v['DISTRIBUTIONAL_ANOMALY_BOTH_DIRECTIONS']['rate']:.3f} | "
             f"{f['option_minP_any_non_none']['rate']:.3f} |")
+    if "reference_calibrated" in fv:
+        rcv = fv["reference_calibrated"]
+        L += ["", "## Secondary family: reference-calibrated (auditor has an independent retrain)", "",
+              "Same tests on d = loss(audited) − loss(reference_b). Reported separately; not combined "
+              "with the primary verdict.", "",
+              f"- Validity: reference_a RC false-verdict rate {_fmt_rate(rcv['reference_a_false_verdict'])}; "
+              f"one-sided CP upper 95% = {rcv['reference_a_false_verdict']['cp_one_sided_upper95']:.3f} → "
+              f"**criterion {'MET' if rcv['criterion_met'] else 'NOT MET'}**", "",
+              "| condition | ground truth | any RC verdict (Wilson 95%) | under | over | both |",
+              "|---|---|---|---|---|---|"]
+        for c in conds:
+            if "rc_family" not in pc[c]:
+                continue
+            f = pc[c]["rc_family"]
+            v = f["verdicts"]
+            L.append(f"| {c} | {pc[c]['ground_truth_influence']} | {_fmt_rate(f['any_non_none'])} | "
+                     f"{v['RESIDUAL_MEMBERSHIP_DETECTED']['rate']:.3f} | "
+                     f"{v['OVER_FORGETTING_DETECTED']['rate']:.3f} | "
+                     f"{v['DISTRIBUTIONAL_ANOMALY_BOTH_DIRECTIONS']['rate']:.3f} |")
     L += ["", "![verdicts](verdicts.png)", "",
           "## Utility and forgetting (mean [95% t-interval] over replicates)", "",
           "| condition | retain acc | test acc | test macro-F1 | forget acc | forget mean loss | "
