@@ -41,3 +41,10 @@ None of these changes the reported statistics.
 - **Background agents with disjoint write scopes:** Research Scientist (`docs/literature_review`, `docs/novelty_analysis`), Statistical Scientist (`docs/methodology/statistics`, `docs/statistical_validation/m3_simulations`), ML Engineering Scientist (isolated git worktree; new files only).
 - **Orchestrator:** integration, QA fixes, experiments.
 - **QA and the adversarial reviewer:** start after integration (Stage 8), so they review integrated code rather than moving targets.
+
+## D6 — 2026-11-03 — Config-driven unlearning methods; pilot regression check
+
+- **New config field:** `unlearning.methods` in the controlled config, a list of `{name, function, params}`. The function is resolved in `unlearnbench.gradient_unlearning` and called with retain and forget indices only.
+- **Hashes:** the field is omitted from the config hash when empty, so the milestone-2 config hashes are unchanged (`c2bd8670…`, `1a33c505…`).
+- **New seed:** a per-replicate `unlearn` seed was appended. Seed derivation is prefix-stable, so existing seeds are unchanged.
+- **Regression:** I reran the pilot config (`runs/pilot_regression_m3`) and compared it with `runs/pilot_a`. All 40 result rows are identical except `mia_auc` for original and unchanged_control, which differs by 1 ulp: 0.5411008230452675 vs …674. That comes from the rank-based AUC (decision D4) and is a floating-point difference, not a statistical one.

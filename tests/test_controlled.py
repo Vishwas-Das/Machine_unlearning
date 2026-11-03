@@ -211,3 +211,64 @@ def test_validation_block_reports_reference_attack_tpr(run):
     v = json.loads((run / "summary.json").read_text())["validation"]
     assert set(v["sample_attack_tpr_on_forget_for_absent"]) == {"reference_a", "reference_b"}
     assert v["dependence_notes"]
+
+
+def _fake_gradient_module(monkeypatch, calls):
+    import sys
+    import types
+
+    from unlearnbench.unlearning import unchanged_control as _copy
+
+    mod = types.ModuleType("unlearnbench.gradient_unlearning")
+
+    def fake_method(original, X, y, retain_idx, forget_idx, seed, strength=1.0):
+        calls.append({"retain": retain_idx.copy(), "forget": forget_idx.copy(),
+                      "seed": seed, "strength": strength})
+        return _copy(original), {"steps": 0}
+
+    mod.fake_method = fake_method
+    monkeypatch.setitem(sys.modules, "unlearnbench.gradient_unlearning", mod)
+    import unlearnbench
+
+    monkeypatch.setattr(unlearnbench, "gradient_unlearning", mod, raising=False)
+
+
+def test_configured_methods_run_with_retain_and_forget_only(monkeypatch, tmp_path):
+    calls = []
+    _fake_gradient_module(monkeypatch, calls)
+    raw = {**RAW, "replicates": 1,
+           "unlearning": {**RAW["unlearning"],
+                          "methods": [{"name": "fake_m", "function": "fake_method",
+                                       "params": {"strength": 2.5}}]}}
+    cfg = controlled_config_from_dict(raw)
+    assert "fake_m" in cfg.conditions and controlled.ground_truth("fake_m") == "unknown"
+    run = run_controlled(cfg, tmp_path / "r")
+    rows = {r["condition"]: r for r in _rows(run)}
+    assert rows["fake_m"]["status"] == "ok"
+    assert rows["fake_m"]["info_hyperparameters"] == {"strength": 2.5}
+    s = load_splits(run / "replicates" / "r000" / "splits.npz")
+    (c,) = calls
+    np.testing.assert_array_equal(c["retain"], s.retain)
+    np.testing.assert_array_equal(c["forget"], s.forget)
+    assert c["strength"] == 2.5 and c["seed"] == rows["fake_m"]["seeds"]["unlearn"]
+    # identity method -> same outputs as original
+    assert rows["fake_m"]["mia_auc"] == rows["original"]["mia_auc"]
+
+
+@pytest.mark.parametrize("methods", [
+    [{"name": "original", "function": "f"}],
+    [{"name": "a", "function": "f"}, {"name": "a", "function": "g"}],
+    [{"name": "finetune_k3", "function": "f"}],
+    [{"name": "a", "function": "_private"}],
+    [{"name": "a", "function": "f", "extra": 1}],
+    [{"name": "a", "function": "f", "params": [1]}],
+])
+def test_invalid_method_specs(methods):
+    with pytest.raises(ValueError):
+        controlled_config_from_dict({**RAW, "unlearning": {**RAW["unlearning"], "methods": methods}})
+
+
+def test_methods_field_does_not_change_existing_hash():
+    a = controlled_config_from_dict(RAW)
+    b = controlled_config_from_dict({**RAW, "unlearning": {**RAW["unlearning"], "methods": []}})
+    assert a.hash() == b.hash() and "methods" not in a.to_dict()["unlearning"]

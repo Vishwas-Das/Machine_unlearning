@@ -62,6 +62,12 @@ class UnlearningConfig:
     finetune_epochs: tuple[int, ...] = (1, 5, 20)
     # Forget set repeated this many times in the stress-test condition.
     duplicate_factor: int = 3
+    # Additional unlearning methods (milestone 3). Each entry:
+    #   {name: <condition name>, function: <public function in unlearnbench.gradient_unlearning>,
+    #    params: {<hyperparameters passed as keyword arguments>}}
+    # The function is called as fn(original, X, y, retain_idx, forget_idx, seed, **params)
+    # and must return (model, info). It never receives test or audit indices.
+    methods: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -103,6 +109,21 @@ class ControlledConfig:
             raise ValueError("unlearning.finetune_epochs must be unique positive ints")
         if not _is_int(self.unlearning.duplicate_factor) or self.unlearning.duplicate_factor < 2:
             raise ValueError("unlearning.duplicate_factor must be an int >= 2")
+        builtin = {"original", "reference_a", "reference_b", "unchanged_control"}
+        seen = set()
+        for m in self.unlearning.methods:
+            if not isinstance(m, dict) or set(m) - {"name", "function", "params"}:
+                raise ValueError("each unlearning.methods entry needs only name/function/params")
+            name, fn = m.get("name"), m.get("function")
+            if not isinstance(name, str) or not name.isidentifier() or name in builtin or name in seen:
+                raise ValueError(f"invalid or duplicate unlearning method name {name!r}")
+            if name.startswith(("finetune_k", "dup")) or name.endswith("_stress"):
+                raise ValueError(f"method name {name!r} clashes with a built-in condition pattern")
+            if not isinstance(fn, str) or not fn.isidentifier() or fn.startswith("_"):
+                raise ValueError(f"invalid function name {fn!r}")
+            if not isinstance(m.get("params", {}), dict):
+                raise ValueError("unlearning.methods[].params must be a mapping")
+            seen.add(name)
         if not 0 < self.audit.alpha < 1 or not 0 < self.audit.sample_fpr < 1:
             raise ValueError("audit.alpha and audit.sample_fpr must be in (0, 1)")
 
@@ -111,6 +132,14 @@ class ControlledConfig:
         d["data"] = compact_section("data", d["data"])
         d["model"] = compact_section("model", d["model"])
         d["unlearning"]["finetune_epochs"] = list(self.unlearning.finetune_epochs)
+        # Omitted while empty so milestone-2 config hashes stay unchanged.
+        if self.unlearning.methods:
+            d["unlearning"]["methods"] = [
+                {"name": m["name"], "function": m["function"], "params": dict(m.get("params", {}))}
+                for m in self.unlearning.methods
+            ]
+        else:
+            d["unlearning"].pop("methods")
         return d
 
     def hash(self) -> str:
@@ -124,8 +153,13 @@ class ControlledConfig:
         return (
             ["original", "reference_a", "reference_b", "unchanged_control"]
             + [f"finetune_k{k}" for k in self.unlearning.finetune_epochs]
+            + [m["name"] for m in self.unlearning.methods]
             + [f"dup{self.unlearning.duplicate_factor}_stress"]
         )
+
+    @property
+    def method_names(self) -> set[str]:
+        return {m["name"] for m in self.unlearning.methods}
 
 
 GROUND_TRUTH = {
@@ -137,7 +171,11 @@ GROUND_TRUTH = {
 
 
 def ground_truth(condition: str) -> str:
-    if condition.startswith("finetune_"):
+    """Known influence of the forget set on a condition's model.
+
+    Fine-tuning and all configured unlearning methods are objects of study: "unknown".
+    """
+    if condition.startswith("finetune_") or condition not in GROUND_TRUTH and not condition.endswith("_stress"):
         return "unknown"
     if condition.endswith("_stress"):
         return "present_amplified"
@@ -151,6 +189,8 @@ def controlled_config_from_dict(raw: dict[str, Any]) -> ControlledConfig:
     un = dict(raw.pop("unlearning", {}) or {})
     if "finetune_epochs" in un:
         un["finetune_epochs"] = tuple(un["finetune_epochs"])
+    if "methods" in un:
+        un["methods"] = tuple(dict(m) for m in (un["methods"] or []))
     unlearning = _build(UnlearningConfig, un, "unlearning")
     audit = _build(AuditConfig, raw.pop("audit", {}) or {}, "audit")
     cfg = _build(
@@ -173,7 +213,8 @@ def load_controlled_config(path: str | Path) -> ControlledConfig:
 def replicate_seeds(base_seed: int, replicates: int) -> list[dict[str, int]]:
     """Independent seeds per replicate via SeedSequence.spawn (stable prefix: replicate r
     gets the same seeds regardless of the total number of replicates)."""
-    names = ("split", "original", "reference_a", "reference_b", "stress", "finetune")
+    # Appending names keeps earlier seeds unchanged (generate_state is prefix-stable).
+    names = ("split", "original", "reference_a", "reference_b", "stress", "finetune", "unlearn")
     out = []
     for child in np.random.SeedSequence(base_seed).spawn(replicates):
         state = child.generate_state(len(names))
@@ -243,6 +284,21 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
         info[name] = {**ft, "algorithm": "finetune_on_retain", "derived_from": "original",
                       "seed": seeds["finetune"],
                       "finetuned_on_indices_sha256": index_hash(splits.retain)}
+
+    if cfg.unlearning.methods:
+        from . import gradient_unlearning  # imported lazily; only needed for these methods
+
+        for spec in cfg.unlearning.methods:
+            fn = getattr(gradient_unlearning, spec["function"], None)
+            if fn is None or not callable(fn):
+                raise ValueError(f"unknown unlearning function {spec['function']!r}")
+            name = spec["name"]
+            t_m = time.perf_counter()
+            models[name], m_info = fn(models["original"], X, y, splits.retain, splits.forget,
+                                      seeds["unlearn"], **dict(spec.get("params", {})))
+            info[name] = {"fit_seconds": time.perf_counter() - t_m, **m_info,
+                          "algorithm": spec["function"], "derived_from": "original",
+                          "seed": seeds["unlearn"], "hyperparameters": dict(spec.get("params", {}))}
 
     proba = {name: aligned_proba(m, X, labels) for name, m in models.items()}
     sets = {"retain": splits.retain, "forget": splits.forget, "test": splits.test}

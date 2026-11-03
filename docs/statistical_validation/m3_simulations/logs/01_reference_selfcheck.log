@@ -1,0 +1,21 @@
+[PASS] Q_C(0.95) of 1..180 is the 172nd value
+[PASS] Q_C(0.90) of 1..179 is the 162nd value (no float off-by-one)
+[PASS] permutation rows are bijections
+[PASS] permutations preserve strata
+[PASS] within-stratum permutation is uniform (max dev < 0.02)
+[PASS] perm MW p 0.3922 ~ scipy exact 0.3899
+[PASS] single-stratum exact = Fisher (less)
+[PASS] single-stratum exact = Fisher (greater)
+[PASS] stratified exact 0.0305/0.9968 ~ permutation 0.0297/0.9972
+[PASS] Holm adjusted p = [0.03, 0.06, 0.06]
+[PASS] Holm rejects only the first
+[PASS] per-test size <= 0.05 + 3SE (under {'mw_rank': 11, 'capped_mean': 15, 'high_tail': 5}, over {'mw_rank': 9, 'capped_mean': 14, 'high_tail': 12}; n=300)
+[PASS] family-wise false-verdict rate 0.017 <= 0.05 + 3SE
+[PASS] clear under-forgetting -> RESIDUAL_MEMBERSHIP_DETECTED
+[PASS] clear over-forgetting -> OVER_FORGETTING_DETECTED
+[PASS] same seed -> identical p-values
+[PASS] Clopper-Pearson(0,10) upper = 1 - 0.025^(1/10)
+[PASS] Wilson(5,100) = (0.0215, 0.1118) ~ (0.0215, 0.1118)
+[PASS] BCa CI for mean of 0..19 brackets 9.5 (6.95, 11.95)
+
+19/19 checks passed
