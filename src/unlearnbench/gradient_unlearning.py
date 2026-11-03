@@ -299,7 +299,7 @@ def _neggrad_core(original, X, y, retain_idx, forget_idx, seed, *, method, beta,
 
 def neggrad_plus(
     original: Pipeline, X: np.ndarray, y: np.ndarray, retain_idx: np.ndarray,
-    forget_idx: np.ndarray, seed: int, *, beta: float = 0.9, epochs: int = 5,
+    forget_idx: np.ndarray, seed: int, *, beta: float = 0.9, epochs: int = 2,
     lr: float = 1e-3, batch_size: int = 64, forget_batch_size: int | None = None,
     optimizer: str = "adam", momentum: float = 0.9, clip_norm: float | None = 5.0,
     l2_alpha: float | None = None, max_forget_loss: float | None = None,
@@ -344,10 +344,10 @@ def gradient_ascent(
 
 def scrub(
     original: Pipeline, X: np.ndarray, y: np.ndarray, retain_idx: np.ndarray,
-    forget_idx: np.ndarray, seed: int, *, epochs: int = 5, max_epochs: int = 2,
-    lr: float = 1e-3, batch_size: int = 64, forget_batch_size: int = 32,
+    forget_idx: np.ndarray, seed: int, *, epochs: int = 5, max_epochs: int = 3,
+    lr: float = 5e-3, batch_size: int = 64, forget_batch_size: int = 8,
     kl_weight: float = 1.0, ce_weight: float = 1.0, forget_weight: float = 1.0,
-    temperature: float = 4.0, optimizer: str = "adam", momentum: float = 0.9,
+    temperature: float = 1.0, optimizer: str = "adam", momentum: float = 0.9,
     clip_norm: float | None = 5.0, l2_alpha: float | None = None,
     max_forget_loss: float | None = None, on_divergence: str = "stop",
     _batch_hook: BatchHook | None = None,

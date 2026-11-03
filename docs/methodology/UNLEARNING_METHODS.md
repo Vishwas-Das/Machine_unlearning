@@ -76,11 +76,11 @@ cycled and reshuffled after every pass, so it is seen about |D_r|/|D_f| ≈ 9 ti
 as a retain sample. This follows the NegGrad+ baseline of Kurmanji et al. (2023). That paper names a
 gradient-ascent term on the forget set combined with a descent term on the retain set, weighted by β.
 
-Hyperparameters and defaults: `beta=0.9`, `epochs=5`, `lr=1e-3` (Adam; the original model's
+Hyperparameters and defaults: `beta=0.9`, `epochs=2`, `lr=1e-3` (Adam; the original model's
 learning rate), `batch_size=64`, `forget_batch_size=batch_size`, `clip_norm=5.0`, `l2_alpha=None`
-(the original's α). The defaults before the sweep were set from the original's training
-hyperparameters and one smoke run on exploratory seed 3001. The recommended setting below comes from
-the sweep.
+(the original's α). `beta` and `epochs` are the sweep's selection under the protocol below. The
+other values come from the original's training hyperparameters. Before the sweep, the default was
+`epochs=5`.
 
 Cost: S forward/backward passes on |B_r| + |B_f| samples. For digits (|D_r|≈970) with 5 epochs and
 batch 64, that is 80 steps and about 0.2–0.3 s on this CPU.
@@ -128,10 +128,14 @@ are computed once. The student starts at the teacher. For epoch e = 1..E:
 
 The max and min passes share a single optimizer state, as in the reference implementation.
 Hyperparameters and defaults:
-- `epochs` E = 5, `max_epochs` M = 2;
-- `lr=1e-3` (Adam); `temperature` T = 4, with the T² scaling of Hinton et al.;
+- `epochs` E = 5, `max_epochs` M = 3;
+- `lr=5e-3` (Adam); `temperature` T = 1, with the T² scaling of Hinton et al. (a no-op at T = 1);
 - `kl_weight=1.0`, `ce_weight=1.0`, `forget_weight=1.0`;
-- `batch_size=64`, `forget_batch_size=32`, `clip_norm=5.0`.
+- `batch_size=64`, `forget_batch_size=8`, `clip_norm=5.0`.
+
+M, lr, T and `forget_batch_size` are the sweep's selection. Before the sweep the defaults were M = 2,
+lr = 1e-3, T = 4 and `forget_batch_size=32`. The selected setting sits next to an unstable one:
+see the sweep results.
 
 The structure (alternating passes, M < E, temperature-scaled KL) follows the paper. The paper's
 reference code uses SGD and other weightings for CIFAR-scale networks. Those values were not
@@ -205,6 +209,89 @@ is never recommended.
 Ordering sensitivity is reported as the within-replicate standard deviation over shuffle seeds,
 pooled over replicates, of forget CE and test accuracy.
 
-## Sweep results
+## Sweep results (exploratory, base_seed 3000, run 2026-11-03)
 
-(Filled in after the sweep; see below.)
+Command: `python experiments/m3_unlearning_sweep.py --method all`, with 3 replicates × 3 shuffle
+seeds per configuration. The whole sweep took 111 s of CPU, including training the 3 originals
+and 3 references. Raw rows, summaries and manifests are in `runs/m3_sweep_<method>/`, which is
+gitignored.
+
+Reference points, averaged over the 3 exploratory replicates:
+
+| | forget CE | forget acc | test acc |
+|---|---|---|---|
+| original | 0.012 | 1.000 | 0.975 |
+| reference_a (retrained) | 0.108 | 0.960 | 0.969 |
+
+The retrained reference is itself 0.65 pp below the original on test accuracy, against an
+admissibility bar of 1 pp.
+
+Column key:
+- adm: admissible.
+- gap: mean |forget CE − reference forget CE|.
+- Δretain and Δtest: mean paired accuracy drop versus the original, in percentage points.
+- sd_order: within-replicate SD over shuffle seeds.
+- s: wall-clock seconds per run.
+
+**NegGrad+** (lr 1e-3, Adam, batch 64)
+
+| β | epochs | adm | div | forget CE | forget acc | gap | Δretain pp | Δtest pp | sd_order forget CE / test pp | steps | s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.8 | 2 | no | 0/9 | 0.081 | 0.974 | 0.044 | 0.17 | 1.20 | 0.010 / 0.44 | 32 | 0.16 |
+| 0.8 | 5 | no | 0/9 | 0.311 | 0.927 | 0.203 | 0.81 | 2.84 | 0.025 / 0.29 | 80 | 0.38 |
+| **0.9** | **2** | **yes (chosen)** | 0/9 | 0.024 | 0.999 | 0.084 | 0.00 | 0.40 | 0.002 / 0.36 | 32 | 0.16 |
+| 0.9 | 5 | no | 0/9 | 0.091 | 0.971 | 0.040 | 0.02 | 1.11 | 0.010 / 0.31 | 80 | 0.38 |
+| 0.95 | 2 | yes | 0/9 | 0.017 | 1.000 | 0.091 | 0.01 | 0.25 | 0.001 / 0.35 | 32 | 0.16 |
+| 0.95 | 5 | yes | 0/9 | 0.027 | 0.995 | 0.081 | 0.00 | 0.37 | 0.005 / 0.28 | 80 | 0.39 |
+| 0.98 | 2 | yes | 0/9 | 0.015 | 1.000 | 0.092 | 0.01 | 0.25 | 0.001 / 0.35 | 32 | 0.16 |
+| 0.98 | 5 | yes | 0/9 | 0.018 | 1.000 | 0.090 | 0.00 | 0.25 | 0.002 / 0.26 | 80 | 0.39 |
+
+The criterion picks β=0.9 with 2 epochs. The best admissible gap (0.081, β=0.95 with 5 epochs) is
+within the 0.005 tie margin of 0.084, so the configuration with fewer steps wins.
+
+**Gradient ascent** (diagnostic; lr 1e-3, batch 32)
+
+| epochs | adm | forget CE | forget acc | gap | Δretain pp | Δtest pp | sd_order forget CE / test pp | steps |
+|---|---|---|---|---|---|---|---|---|
+| 1 | yes | 0.021 | 0.999 | 0.087 | 0.01 | 0.62 | 0.003 / 0.38 | 4 |
+| 2 | no | 0.042 | 0.990 | 0.066 | 0.15 | 1.54 | 0.011 / 0.77 | 8 |
+| 3 | no | 0.089 | 0.961 | 0.021 | 0.96 | 2.90 | 0.024 / 0.55 | 12 |
+| 5 | no | 0.327 | 0.897 | 0.219 | 6.31 | 7.28 | 0.082 / 1.57 | 20 |
+
+**SCRUB** (Adam, forget batch 8, retain batch 64)
+
+| M/E | lr | T | adm | div | forget CE | forget acc | gap | Δretain pp | Δtest pp | sd_order forget CE / test pp | steps | s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2/4 | 2e-3 | 4 | yes | 0/9 | 0.016 | 1.000 | 0.092 | 0.03 | 0.06 | 0.003 / 0.41 | 92 | 0.43 |
+| 2/4 | 3e-3 | 4 | yes | 0/9 | 0.019 | 0.999 | 0.089 | 0.03 | 0.34 | 0.005 / 0.39 | 92 | 0.40 |
+| 2/4 | 5e-3 | 4 | yes | 0/9 | 0.032 | 0.995 | 0.076 | 0.40 | 0.74 | 0.012 / 0.61 | 92 | 0.40 |
+| 3/5 | 2e-3 | 4 | yes | 0/9 | 0.015 | 1.000 | 0.093 | 0.00 | 0.06 | 0.002 / 0.31 | 122 | 0.56 |
+| 3/5 | 3e-3 | 4 | yes | 0/9 | 0.024 | 0.997 | 0.084 | 0.06 | 0.12 | 0.008 / 0.16 | 122 | 0.56 |
+| 3/5 | 5e-3 | 4 | yes | 0/9 | 0.044 | 0.991 | 0.063 | 0.45 | 0.71 | 0.021 / 0.75 | 122 | 0.44 |
+| **3/5** | **5e-3** | **1** | **yes (chosen)** | 0/9 | 0.085 | 0.974 | 0.032 | 0.44 | 0.90 | **0.033 / 1.50** | 122 | 0.45 |
+| 3/5 | 1e-2 | 1 | no | **5/9** | 10.22 | 0.494 | 10.12 | 48.0 | 48.1 | 10.2 / 41.8 | 78 | 0.32 |
+
+### Interpretation
+
+- **Utility is the binding constraint.** For every method, moving the forget CE most of the way to
+  the reference's 0.108 costs about 1 pp of test accuracy. Random forget samples come from the
+  same distribution as the test data, so pushing their loss up also pushes up held-out loss. The
+  same configuration can pass or fail the 1 pp bar by a single test sample (1 of 360 = 0.28 pp).
+  The selection is therefore close to the boundary for NegGrad+ and SCRUB alike.
+- **The admissible NegGrad+ settings forget little.** The chosen setting moves forget CE from
+  0.012 to 0.024; the reference is at 0.108. β=0.9 with 5 epochs (CE 0.091, test drop 1.11 pp)
+  is the nearest setting that comes close to the reference.
+- **Ordering sensitivity is small for NegGrad+:** SD over shuffle seeds ≤ 0.025 in forget CE and
+  ≤ 0.44 pp in test accuracy.
+- **The selected SCRUB setting is fragile.** It has the best forget-CE gap of any admissible
+  setting (0.032), but also the largest ordering sensitivity (forget-CE SD 0.033; test-accuracy SD
+  1.5 pp). Doubling lr to 1e-2 diverged in 5 of 9 runs, and the guard tripped every time.
+  The protocol-chosen default is therefore one step from instability. A *post-hoc, not
+  protocol-selected* conservative alternative is T=4, M/E=3/5, lr=5e-3: gap 0.063, test drop
+  0.71 pp, SD 0.021 / 0.75 pp. Anyone who prefers it must say that it was chosen after seeing
+  these results.
+- **Gradient ascent without repair** gets to the reference's forget CE only at 3 epochs, at a cost
+  of 2.9 pp test accuracy. This confirms that the retain term matters.
+- These are 3 replicates × 3 orderings on one dataset and one architecture. Differences of a few
+  hundredths in CE or a few tenths of a pp are within noise. None of these numbers is a
+  confirmatory result.
