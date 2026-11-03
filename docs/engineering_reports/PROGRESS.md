@@ -1,17 +1,17 @@
 # Milestone 3 progress report (living document)
 
-Last updated: 2026-11-03.
+Last updated: 2026-11-04.
 
 | Stage | Status | Agents | Notes |
 |---|---|---|---|
 | 1. Preservation and inventory | **done** | orchestrator | Baseline: 127 tests pass (4 m 38 s on a slow machine state). Git baseline `b7eb058`. 395 files hashed. Review artifacts moved into `docs/statistical_validation/2026-11-03_methodology_review/`; 150-replicate losses in `runs/review_validation_2026-11-03/`. |
-| 2. Parallel research, statistics, feasibility | in progress | Research Scientist, Statistical Scientist, ML Engineering Scientist | Disjoint write scopes (decision D5). |
-| 3. Freeze hypotheses and decision protocol | pending | orchestrator + Statistical Scientist | Waits on the statistical draft. |
-| 4. Implement statistical improvements | pending | orchestrator | — |
-| 5. Unlearning methods | in progress (worktree) | ML Engineering Scientist | NumPy gradients; gradient ascent with retain repair; one more method. |
-| 6. Controlled experiments | pending | orchestrator | — |
-| 7. Exploratory validation | pending | orchestrator | Seeds 3000–3999 only (decision D1). |
-| 8. Adversarial review and corrections | pending | QA Engineer, Adversarial Reviewer | — |
+| 2. Parallel research, statistics, feasibility | **done** | Research Scientist, Statistical Scientist, ML Engineering Scientist | All three delivered; see Stage 2 log. |
+| 3. Freeze hypotheses and decision protocol | **decided, freeze pending Stage 8** | orchestrator | Decision D7. |
+| 4. Implement statistical improvements | **done** | orchestrator | `audit_family.py` (verbatim port, equality-tested); runner integration; parallel workers. |
+| 5. Unlearning methods | **done** | ML Engineering Scientist + orchestrator | NegGrad+, gradient ascent (diagnostic), SCRUB; merged `c981bdf`; config-driven registry. |
+| 6. Controlled experiments | **done** | orchestrator | `configs/m3/exploratory/*.yaml`; `report.py`. |
+| 7. Exploratory validation | **done** | orchestrator | `docs/experiments/M3_EXPLORATORY_RESULTS.md`; amendment D7.3. |
+| 8. Adversarial review and corrections | in progress | Adversarial Reviewer, QA Engineer | Disjoint write scopes. |
 | 9. Freeze and confirmatory run | pending | orchestrator | base_seed 0; replicate count from power analysis. |
 | 10. Research contribution assessment | pending | Research Scientist + orchestrator | — |
 | 11. Docs, demo, final report | pending | orchestrator | — |
@@ -31,3 +31,19 @@ Last updated: 2026-11-03.
 
 - **QA fixes (decision D4)** in `src/unlearnbench/controlled.py` and `src/unlearnbench/audit.py`, plus three tests in `tests/test_controlled.py`.
 - **Tests:** the controlled and audit suites pass (37).
+
+### Stages 2–7 — 2026-11-04
+
+- **Agents and deliverables:**
+  - Research Scientist: `docs/literature_review/*`, `docs/novelty_analysis/*`. The "Regularized f-Divergence Kernel Tests" paper exists (arXiv:2601.19755); four related patents were found (preliminary search).
+  - Statistical Scientist: `docs/methodology/statistics/*` (draft protocol, validity report, reference implementation) and `docs/statistical_validation/m3_simulations/*`.
+  - ML Engineering Scientist: `mlp_numpy.py`, `gradient_unlearning.py`, tests, `docs/methodology/UNLEARNING_METHODS.md`, and an exploratory sweep (base 3000).
+- **Orchestrator:**
+  - QA fixes (D4); the method registry (D6); the `audit_family` port; runner integration (protocol, reference-calibrated family, Wilson/CP rates, t-intervals, workers); weighted forget mode; `report.py`.
+  - Exploratory runs E1–E3 (180 replicates, 0 failures).
+- **Tests:** 195 passed.
+- **Decisions:** D6, D7, D8.
+- **Risks:**
+  - Black-box audit power is moderate at n_F = 108 (about 0.5 on the original model).
+  - Gradient-ascent-style global degradation is invisible to the verdicts and is caught only by utility metrics.
+  - Shift of the non-member pool within a class is not controlled by any test.

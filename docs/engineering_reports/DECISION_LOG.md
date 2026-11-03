@@ -64,3 +64,8 @@ None of these changes the reported statistics.
    - Verdicts are always reported alongside the utility metrics. A NONE verdict with a large utility drop is not a pass.
    - The over-forgetting direction tests only *forget-specific* abnormality.
 5. **Replicates:** R = 300 per confirmatory experiment, following the Statistical Scientist's precision analysis (TEST_VALIDITY_REPORT §7). Exploratory runs confirmed a cost of about 9 s per replicate on one core.
+
+## D8 — 2026-11-04 — Seed registry extension
+
+- **Reserved for confirmatory runs:** base seeds **1** and **2**, in addition to 0 (D1). Nobody may use them before the protocol is frozen.
+- **Stage 8 reviewers:** the adversarial reviewer uses 3500–3599 and QA uses 3600–3699.
