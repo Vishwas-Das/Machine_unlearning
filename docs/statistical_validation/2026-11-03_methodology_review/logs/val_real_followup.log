@@ -1,0 +1,15 @@
+Natural outliers: max forget loss per replicate (no injection)
+   ref: median 3.65, 90th pct 7.27, max 11.34, replicates with a forget loss > 5: 49/150
+   orig: median 0.23, 90th pct 0.50, max 1.06, replicates with a forget loss > 5: 0/150
+Capped-loss mean permutation test, cap = cal_q99 of audit_cal losses
+   null FPR (ref)          7/150 = 0.047 [0.023,0.093]
+   power (orig)          134/150 = 0.893 [0.834,0.933]
+   power + 1 outlier      44/150 = 0.293 [0.226,0.371]
+   FPR + 1 outlier (ref)   2/150 = 0.013 [0.004,0.047]
+   FPR noise2 shift       35/150 = 0.233 [0.173,0.307]
+Capped-loss mean permutation test, cap = cal_max of audit_cal losses
+   null FPR (ref)          7/150 = 0.047 [0.023,0.093]
+   power (orig)          138/150 = 0.920 [0.865,0.954]
+   power + 1 outlier      10/150 = 0.067 [0.037,0.118]
+   FPR + 1 outlier (ref)   0/150 = 0.000 [0.000,0.025]
+   FPR noise2 shift       37/150 = 0.247 [0.185,0.321]

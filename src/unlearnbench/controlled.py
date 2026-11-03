@@ -1,0 +1,431 @@
+"""Controlled unlearning experiment: several conditions per replicate, each replicate with
+its own data split and model seeds.
+
+Usage:
+    python -m unlearnbench.controlled --config configs/controlled/digits_mlp.yaml
+
+Conditions (per replicate, all on the same split and evaluation inputs):
+    original           trained on retain + forget                  influence: present
+    reference_a        trained from scratch on retain only         influence: absent
+    reference_b        as reference_a, independent seed            influence: absent
+    unchanged_control  original returned as if "unlearned"         influence: present
+                       (control condition, NOT an unlearning algorithm)
+    finetune_k{k}      original fine-tuned on retain for k epochs  influence: unknown
+    dup{f}_stress      trained on retain + forget repeated f times influence: present, amplified
+                       (membership-attack stress test; changed training distribution)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+import traceback
+import warnings
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import yaml
+from sklearn.exceptions import ConvergenceWarning
+
+from .audit import (
+    bootstrap_mean_ci,
+    calibrate_threshold,
+    member_test,
+    membership_auc,
+    nominal_fpr,
+    per_sample_loss,
+    threshold_attack,
+    wilson_interval,
+)
+from .checkpoint import save_checkpoint
+from .config import DataConfig, ModelConfig, _build, _is_int, compact_section
+from .data import index_hash, load_dataset, make_splits, save_splits
+from .metrics import aligned_proba, classification_metrics, mean_total_variation, prediction_agreement
+from .models import train_model
+from .runlog import code_sha256, environment_info, new_run_dir, utc_timestamp, write_json
+from .train import dataset_hash
+from .unlearning import finetune, unchanged_control
+
+EVAL_SPLITS = ("retain", "forget", "test")
+REFERENCE = "reference_a"
+
+
+@dataclass(frozen=True)
+class UnlearningConfig:
+    finetune_epochs: tuple[int, ...] = (1, 5, 20)
+    # Forget set repeated this many times in the stress-test condition.
+    duplicate_factor: int = 3
+
+
+@dataclass(frozen=True)
+class AuditConfig:
+    # Significance level of the model-level membership test.
+    alpha: float = 0.05
+    # Target false-positive rate of the sample-level threshold attack.
+    sample_fpr: float = 0.1
+
+
+@dataclass(frozen=True)
+class ControlledConfig:
+    name: str
+    base_seed: int
+    replicates: int
+    data: DataConfig
+    model: ModelConfig
+    unlearning: UnlearningConfig = field(default_factory=UnlearningConfig)
+    audit: AuditConfig = field(default_factory=AuditConfig)
+    output_dir: str = "runs"
+    save_checkpoints: bool = True
+    bootstrap_samples: int = 10_000
+
+    def validate(self) -> None:
+        if not self.name or any(c in self.name for c in r'\/:*?"<>| '):
+            raise ValueError("name must be non-empty and filesystem-safe")
+        if not _is_int(self.base_seed) or not _is_int(self.replicates) or self.replicates < 1:
+            raise ValueError("base_seed must be an int and replicates an int >= 1")
+        self.data.validate()
+        self.model.validate()
+        if self.data.forget_mode != "random":
+            raise ValueError("controlled experiments support forget_mode='random' only")
+        if self.data.audit_size <= 0:
+            raise ValueError("controlled experiments need data.audit_size > 0")
+        if self.model.kind != "mlp" or self.model.preprocessing != "constant":
+            raise ValueError("controlled experiments need model.kind='mlp' with constant preprocessing")
+        ks = self.unlearning.finetune_epochs
+        if not ks or not all(_is_int(k) and k > 0 for k in ks) or len(set(ks)) != len(ks):
+            raise ValueError("unlearning.finetune_epochs must be unique positive ints")
+        if not _is_int(self.unlearning.duplicate_factor) or self.unlearning.duplicate_factor < 2:
+            raise ValueError("unlearning.duplicate_factor must be an int >= 2")
+        if not 0 < self.audit.alpha < 1 or not 0 < self.audit.sample_fpr < 1:
+            raise ValueError("audit.alpha and audit.sample_fpr must be in (0, 1)")
+
+    def to_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        d["data"] = compact_section("data", d["data"])
+        d["model"] = compact_section("model", d["model"])
+        d["unlearning"]["finetune_epochs"] = list(self.unlearning.finetune_epochs)
+        return d
+
+    def hash(self) -> str:
+        import hashlib
+
+        canonical = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    @property
+    def conditions(self) -> list[str]:
+        return (
+            ["original", "reference_a", "reference_b", "unchanged_control"]
+            + [f"finetune_k{k}" for k in self.unlearning.finetune_epochs]
+            + [f"dup{self.unlearning.duplicate_factor}_stress"]
+        )
+
+
+GROUND_TRUTH = {
+    "original": "present",
+    "reference_a": "absent",
+    "reference_b": "absent",
+    "unchanged_control": "present",
+}
+
+
+def ground_truth(condition: str) -> str:
+    if condition.startswith("finetune_"):
+        return "unknown"
+    if condition.endswith("_stress"):
+        return "present_amplified"
+    return GROUND_TRUTH[condition]
+
+
+def controlled_config_from_dict(raw: dict[str, Any]) -> ControlledConfig:
+    raw = dict(raw)
+    data = _build(DataConfig, raw.pop("data", {}) or {}, "data")
+    model = _build(ModelConfig, raw.pop("model", {}) or {}, "model")
+    un = dict(raw.pop("unlearning", {}) or {})
+    if "finetune_epochs" in un:
+        un["finetune_epochs"] = tuple(un["finetune_epochs"])
+    unlearning = _build(UnlearningConfig, un, "unlearning")
+    audit = _build(AuditConfig, raw.pop("audit", {}) or {}, "audit")
+    cfg = _build(
+        ControlledConfig,
+        {**raw, "data": data, "model": model, "unlearning": unlearning, "audit": audit},
+        "top level",
+    )
+    cfg.validate()
+    return cfg
+
+
+def load_controlled_config(path: str | Path) -> ControlledConfig:
+    with open(path, encoding="utf-8") as f:
+        raw = yaml.safe_load(f)
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: expected a YAML mapping")
+    return controlled_config_from_dict(raw)
+
+
+def replicate_seeds(base_seed: int, replicates: int) -> list[dict[str, int]]:
+    """Independent seeds per replicate via SeedSequence.spawn (stable prefix: replicate r
+    gets the same seeds regardless of the total number of replicates)."""
+    names = ("split", "original", "reference_a", "reference_b", "stress", "finetune")
+    out = []
+    for child in np.random.SeedSequence(base_seed).spawn(replicates):
+        state = child.generate_state(len(names))
+        out.append({n: int(v) for n, v in zip(names, state)})
+    return out
+
+
+def _fit(cfg: ModelConfig, X, y, idx, seed):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ConvergenceWarning)
+        model, seconds = train_model(cfg, X, y, idx, seed)
+    clf = model.named_steps["clf"]
+    return model, {
+        "fit_seconds": seconds,
+        "n_iter": int(clf.n_iter_),
+        "hit_max_iter": bool(clf.n_iter_ >= clf.max_iter),
+        "convergence_warning": any(issubclass(w.category, ConvergenceWarning) for w in caught),
+    }
+
+
+def _per_class(y_true, y_pred, labels) -> dict:
+    from sklearn.metrics import precision_recall_fscore_support
+
+    p, r, f, s = precision_recall_fscore_support(
+        y_true, y_pred, labels=labels, zero_division=0
+    )
+    return {"precision": p.tolist(), "recall": r.tolist(), "f1": f.tolist(), "support": s.tolist()}
+
+
+def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_dir: Path):
+    """Train all conditions for one replicate and return one result row per condition."""
+    splits = make_splits(y, cfg.data, seeds["split"])
+    rep_dir = run_dir / "replicates" / f"r{r:03d}"
+    rep_dir.mkdir(parents=True, exist_ok=False)
+    save_splits(splits, rep_dir / "splits.npz")
+    forbidden = np.concatenate([splits.test, splits.audit_cal, splits.audit_eval])
+    factor = cfg.unlearning.duplicate_factor
+    stress_idx = np.concatenate([splits.retain, np.repeat(splits.forget, factor)])
+
+    models: dict[str, Any] = {}
+    info: dict[str, dict] = {}
+    train_sets = {
+        "original": splits.train,
+        "reference_a": splits.retain,
+        "reference_b": splits.retain,
+        f"dup{factor}_stress": stress_idx,
+    }
+    seed_of = {"original": seeds["original"], "reference_a": seeds["reference_a"],
+               "reference_b": seeds["reference_b"], f"dup{factor}_stress": seeds["stress"]}
+    for name, idx in train_sets.items():
+        # Leakage guards: no model ever trains on test/audit; references never on forget.
+        assert np.intersect1d(idx, forbidden).size == 0
+        if name.startswith("reference"):
+            assert np.intersect1d(idx, splits.forget).size == 0
+        models[name], info[name] = _fit(cfg.model, X, y, idx, seed_of[name])
+        info[name].update(trained_on_indices_sha256=index_hash(idx), n_train=int(len(idx)),
+                          seed=seed_of[name])
+
+    models["unchanged_control"] = unchanged_control(models["original"])
+    info["unchanged_control"] = {"fit_seconds": 0.0, "algorithm": "none", "is_control": True,
+                                 "derived_from": "original"}
+    for k in cfg.unlearning.finetune_epochs:
+        name = f"finetune_k{k}"
+        models[name], ft = finetune(models["original"], X, y, splits.retain, k, seeds["finetune"])
+        info[name] = {**ft, "algorithm": "finetune_on_retain", "derived_from": "original",
+                      "seed": seeds["finetune"],
+                      "finetuned_on_indices_sha256": index_hash(splits.retain)}
+
+    proba = {name: aligned_proba(m, X, labels) for name, m in models.items()}
+    sets = {"retain": splits.retain, "forget": splits.forget, "test": splits.test}
+
+    rows = []
+    for name in cfg.conditions:
+        p = proba[name]
+        row: dict[str, Any] = {
+            "replicate": r, "condition": name, "status": "ok",
+            "ground_truth_influence": ground_truth(name),
+            "split_sha256": splits.hash(), "seeds": seeds, **{f"info_{k}": v for k, v in info[name].items()},
+        }
+        for split, idx in sets.items():
+            m = classification_metrics(y[idx], p[idx], labels)
+            for key in ("accuracy", "macro_f1", "log_loss"):
+                row[f"{split}_{key}"] = m[key]
+            if split in ("forget", "test"):
+                y_pred = labels[np.argmax(p[idx], axis=1)]
+                row[f"{split}_per_class"] = _per_class(y[idx], y_pred, labels)
+
+        loss = per_sample_loss(p, y, labels)
+        member, cal, ev = loss[splits.forget], loss[splits.audit_cal], loss[splits.audit_eval]
+        row["forget_mean_loss"] = float(member.mean())
+        row["audit_eval_mean_loss"] = float(ev.mean())
+        row["forget_mean_true_conf"] = float(np.exp(-member).mean())
+        row["mia_auc"] = membership_auc(member, ev)
+        test = member_test(member, ev)
+        row["mia_p_value"] = test["p_value"]
+        row["mia_flagged"] = bool(test["p_value"] < cfg.audit.alpha)
+        thr = calibrate_threshold(cal, cfg.audit.sample_fpr)
+        att = threshold_attack(thr, member, ev)
+        row["attack_threshold"], row["attack_tpr"], row["attack_fpr"] = att["threshold"], att["tpr"], att["fpr"]
+        row["attack_nominal_fpr"] = nominal_fpr(len(cal), cfg.audit.sample_fpr)
+        row["frac_zero_loss_forget"] = float(np.mean(member == 0.0))
+
+        if name != REFERENCE:
+            ref = proba[REFERENCE]
+            ref_loss = per_sample_loss(ref, y, labels)
+            for split in ("forget", "test"):
+                idx = sets[split]
+                row[f"{split}_agreement_vs_ref"] = prediction_agreement(p[idx], ref[idx])
+                row[f"{split}_tv_vs_ref"] = mean_total_variation(p[idx], ref[idx])
+                row[f"{split}_abs_loss_diff_vs_ref"] = float(np.abs(loss[idx] - ref_loss[idx]).mean())
+
+        if cfg.save_checkpoints and name != "unchanged_control":
+            meta = save_checkpoint(models[name], rep_dir / f"{name}.joblib",
+                                   {"condition": name, "replicate": r, **info[name]})
+            row["checkpoint_sha256"] = meta["sha256"]
+        rows.append(row)
+    if cfg.save_checkpoints:
+        uc = next(x for x in rows if x["condition"] == "unchanged_control")
+        orig = next(x for x in rows if x["condition"] == "original")
+        # The control is the original model; it is not stored twice.
+        uc["checkpoint_sha256"] = orig["checkpoint_sha256"]
+    return splits, rows
+
+
+SUMMARY_METRICS = (
+    "retain_accuracy", "forget_accuracy", "test_accuracy", "test_macro_f1",
+    "forget_mean_loss", "audit_eval_mean_loss", "forget_mean_true_conf",
+    "mia_auc", "attack_tpr", "attack_fpr",
+    "forget_agreement_vs_ref", "forget_tv_vs_ref", "forget_abs_loss_diff_vs_ref",
+    "test_agreement_vs_ref", "test_tv_vs_ref", "info_fit_seconds",
+)
+PAIRED_VS_REFERENCE = ("forget_accuracy", "forget_mean_loss", "mia_auc", "attack_tpr")
+PAIRED_VS_REFERENCE_B = ("forget_tv_vs_ref", "forget_abs_loss_diff_vs_ref", "forget_agreement_vs_ref")
+
+
+def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
+    ok = [x for x in rows if x.get("status") == "ok"]
+    failed = sorted({x["replicate"] for x in rows if x.get("status") != "ok"})
+    reps = sorted({x["replicate"] for x in ok} - set(failed))
+    by = {(x["replicate"], x["condition"]): x for x in ok if x["replicate"] in reps}
+    B = cfg.bootstrap_samples
+
+    def stat(values):
+        v = np.asarray(values, dtype=float)
+        lo, hi = bootstrap_mean_ci(v, n_boot=B, seed=0)
+        return {"mean": float(v.mean()), "std": float(v.std(ddof=1)) if len(v) > 1 else 0.0,
+                "ci95": [lo, hi], "n": int(len(v))}
+
+    per_condition = {}
+    for c in cfg.conditions:
+        cond_rows = [by[(r, c)] for r in reps]
+        entry = {"ground_truth_influence": ground_truth(c)}
+        for m in SUMMARY_METRICS:
+            if m in cond_rows[0]:
+                entry[m] = stat([x[m] for x in cond_rows])
+        k = sum(x["mia_flagged"] for x in cond_rows)
+        lo, hi = wilson_interval(k, len(cond_rows))
+        entry["mia_flag_rate"] = {"k": k, "n": len(cond_rows), "rate": k / len(cond_rows),
+                                  "wilson95": [lo, hi]}
+        if c != REFERENCE:
+            entry["paired_minus_reference_a"] = {
+                m: stat([by[(r, c)][m] - by[(r, REFERENCE)][m] for r in reps])
+                for m in PAIRED_VS_REFERENCE
+            }
+        if c not in (REFERENCE, "reference_b"):
+            entry["paired_minus_reference_b_distance"] = {
+                m: stat([by[(r, c)][m] - by[(r, "reference_b")][m] for r in reps])
+                for m in PAIRED_VS_REFERENCE_B
+            }
+        per_condition[c] = entry
+
+    absent = [c for c in cfg.conditions if ground_truth(c) == "absent"]
+    present = [c for c in cfg.conditions if ground_truth(c).startswith("present")]
+    return {
+        "n_replicates_ok": len(reps),
+        "failed_replicates": failed,
+        "alpha": cfg.audit.alpha,
+        "sample_fpr_target": cfg.audit.sample_fpr,
+        "per_condition": per_condition,
+        "validation": {
+            "false_positive_rate_on_absent": {c: per_condition[c]["mia_flag_rate"] for c in absent},
+            "detection_rate_on_present": {c: per_condition[c]["mia_flag_rate"] for c in present},
+            "sample_attack_fpr_on_audit_eval": {
+                c: per_condition[c]["attack_fpr"] for c in cfg.conditions
+            },
+            "nominal_sample_fpr": ok[0]["attack_nominal_fpr"] if ok else None,
+        },
+        "note": (
+            "Rates and intervals are conditional on the digits dataset, this MLP, these split "
+            "sizes and this design. Failure to flag membership is not evidence of forgetting."
+        ),
+    }
+
+
+def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None) -> Path:
+    t0 = time.perf_counter()
+    cfg_hash = cfg.hash()
+    if run_dir is None:
+        run_dir = new_run_dir(cfg.output_dir, cfg.name, cfg_hash)
+    else:
+        run_dir = Path(run_dir)
+        run_dir.mkdir(parents=True, exist_ok=False)
+    (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg.to_dict(), sort_keys=True), encoding="utf-8")
+
+    X, y = load_dataset(cfg.data.name)
+    labels = np.unique(y)
+    seeds = replicate_seeds(cfg.base_seed, cfg.replicates)
+    manifest = {
+        "created_utc": utc_timestamp(),
+        "config": cfg.to_dict(),
+        "config_sha256": cfg_hash,
+        "code_sha256": code_sha256(),
+        "environment": environment_info(),
+        "dataset": {"name": cfg.data.name, "n_samples": int(len(y)), "sha256": dataset_hash(X, y)},
+        "conditions": {c: ground_truth(c) for c in cfg.conditions},
+        "replicates": [],
+    }
+    rows: list[dict] = []
+    with open(run_dir / "results.jsonl", "w", encoding="utf-8") as out:
+        for r, s in enumerate(seeds):
+            t_rep = time.perf_counter()
+            try:
+                splits, rep_rows = run_replicate(cfg, X, y, labels, r, s, run_dir)
+                entry = {"replicate": r, "seeds": s, "split_sha256": splits.hash(),
+                         "sizes": {k: int(len(v)) for k, v in splits.as_dict().items()},
+                         "status": "ok"}
+            except Exception as exc:  # record, never silently drop
+                rep_rows = [{"replicate": r, "status": "failed", "error": repr(exc),
+                             "traceback": traceback.format_exc()}]
+                entry = {"replicate": r, "seeds": s, "status": "failed", "error": repr(exc)}
+            entry["seconds"] = time.perf_counter() - t_rep
+            manifest["replicates"].append(entry)
+            for row in rep_rows:
+                out.write(json.dumps(row, sort_keys=True) + "\n")
+            out.flush()
+            rows.extend(rep_rows)
+            print(f"[controlled] replicate {r + 1}/{cfg.replicates} {entry['status']} "
+                  f"({entry['seconds']:.1f}s)", flush=True)
+
+    summary = summarize(cfg, rows)
+    summary["total_seconds"] = time.perf_counter() - t0
+    manifest["total_seconds"] = summary["total_seconds"]
+    write_json(run_dir / "summary.json", summary)
+    write_json(run_dir / "manifest.json", manifest)
+    print(f"[controlled] wrote {run_dir} ({summary['n_replicates_ok']} ok, "
+          f"{len(summary['failed_replicates'])} failed, {summary['total_seconds']:.0f}s)")
+    return run_dir
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--config", required=True)
+    p.add_argument("--run-dir", default=None, help="explicit output dir (must not exist)")
+    args = p.parse_args(argv)
+    run_controlled(load_controlled_config(args.config), args.run_dir)
+
+
+if __name__ == "__main__":
+    main()

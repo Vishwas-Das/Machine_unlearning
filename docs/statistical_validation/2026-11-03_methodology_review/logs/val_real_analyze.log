@@ -1,0 +1,46 @@
+V-REAL: 150 replicates; sizes forget=108 eval=180 cal=180
+n_iter (ref, orig) distinct values: [300] [300]
+[A] NULL: reference model (never saw forget) -> empirical FPR
+   mw               reject@0.05   6/150 = 0.040 [0.018,0.085]   KS-uniform p=0.281
+   perm_mean        reject@0.05   8/150 = 0.053 [0.027,0.102]   KS-uniform p=0.197
+   perm_mean_strat  reject@0.05   8/150 = 0.053 [0.027,0.102]   KS-uniform p=0.713
+   tail_fisher      reject@0.05   4/150 = 0.027 [0.010,0.067]   KS-uniform p=0.001
+[B] POWER: original model (trained on forget) -> detection rate
+   mw               reject@0.05  13/150 = 0.087 [0.051,0.143]   KS-uniform p=0.000
+   perm_mean        reject@0.05 139/150 = 0.927 [0.873,0.959]   KS-uniform p=0.000
+   perm_mean_strat  reject@0.05 136/150 = 0.907 [0.849,0.944]   KS-uniform p=0.000
+   tail_fisher      reject@0.05  73/150 = 0.487 [0.408,0.566]   KS-uniform p=0.000
+   threshold attack reference: TPR(forget) mean 0.0980 sd 0.0351; FPR(eval) mean 0.0953 sd 0.0270; nominal 0.0994
+   threshold attack original : TPR(forget) mean 0.0970 sd 0.0376; FPR(eval) mean 0.0946 sd 0.0283; nominal 0.0994
+[C] class composition: max |p_forget(c) - p_eval(c)| mean 0.053, max 0.113
+    composition-induced shift in reference forget mean loss: mean +0.0001, sd 0.0117
+[D] SAMPLE SIZE: random subsets of forget (eval unchanged)
+   |forget|= 25 mw           FPR(ref)   8/150 = 0.053 [0.027,0.102]  power(orig)  15/150 = 0.100 [0.062,0.158]
+   |forget|= 25 perm_mean    FPR(ref)  10/150 = 0.067 [0.037,0.118]  power(orig)  33/150 = 0.220 [0.161,0.293]
+   |forget|= 25 tail_fisher  FPR(ref)   2/150 = 0.013 [0.004,0.047]  power(orig)  12/150 = 0.080 [0.046,0.135]
+   |forget|= 50 mw           FPR(ref)   7/150 = 0.047 [0.023,0.093]  power(orig)  16/150 = 0.107 [0.067,0.166]
+   |forget|= 50 perm_mean    FPR(ref)   8/150 = 0.053 [0.027,0.102]  power(orig)  87/150 = 0.580 [0.500,0.656]
+   |forget|= 50 tail_fisher  FPR(ref)   2/150 = 0.013 [0.004,0.047]  power(orig)  42/150 = 0.280 [0.214,0.357]
+[E] OUTLIER: one forget loss replaced by 27.63 (= -log 1e-12)
+   ref  mw           reject   3/150 = 0.020 [0.007,0.057]
+   ref  perm_mean    reject   0/150 = 0.000 [0.000,0.025]
+   ref  tail_fisher  reject   2/150 = 0.013 [0.004,0.047]
+   orig mw           reject  10/150 = 0.067 [0.037,0.118]
+   orig perm_mean    reject   0/150 = 0.000 [0.000,0.025]
+   orig tail_fisher  reject  56/150 = 0.373 [0.300,0.453]
+[F] DISTRIBUTION SHIFT: non-member pool (eval and cal) given Gaussian pixel noise; members clean
+   noise1: reference (null of 'no membership' is TRUE)
+      mw           false-positive  27/150 = 0.180 [0.127,0.249]
+      perm_mean    false-positive   7/150 = 0.047 [0.023,0.093]
+      tail_fisher  false-positive   7/150 = 0.047 [0.023,0.093]
+   noise2: reference (null of 'no membership' is TRUE)
+      mw           false-positive 108/150 = 0.720 [0.643,0.786]
+      perm_mean    false-positive  35/150 = 0.233 [0.173,0.307]
+      tail_fisher  false-positive  29/150 = 0.193 [0.138,0.264]
+   class-mix shift: non-member eval pool = 5 hardest classes only
+      mw           false-positive  55/150 = 0.367 [0.294,0.446]
+      perm_mean    false-positive  14/150 = 0.093 [0.056,0.151]
+      tail_fisher  false-positive  17/150 = 0.113 [0.072,0.174]
+[G] MODEL-SEED SENSITIVITY: 10 replicates x 5 seeds (same split)
+   ref  replicates where seeds disagree on the decision: mw=0/10, perm_mean=0/10, tail_fisher=0/10; mean sd(log10 p) across seeds: mw=0.04, perm_mean=0.04, tail_fisher=0.08
+   orig replicates where seeds disagree on the decision: mw=0/10, perm_mean=2/10, tail_fisher=3/10; mean sd(log10 p) across seeds: mw=0.05, perm_mean=0.22, tail_fisher=0.25

@@ -1,0 +1,18 @@
+data:
+  forget_class: 3
+  forget_fraction: 0.1
+  forget_mode: class
+  name: digits
+  test_size: 0.25
+model:
+  kind: logreg
+  params:
+    C: 1.0
+    max_iter: 2000
+model_seeds:
+- 0
+- 1
+- 2
+name: digits_logreg_class
+output_dir: runs
+split_seed: 0

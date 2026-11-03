@@ -1,0 +1,29 @@
+S1 NULL (exchangeable; tail 0.11 both), n_forget=108, 2000 trials:
+    {'mw': '0.047 [0.039,0.057]', 'perm_mean': '0.051 [0.042,0.062]', 'tail_fisher': '0.037 [0.030,0.046]'}
+S1b NULL with forget n=25, 2000 trials:
+    {'mw': '0.048 [0.039,0.058]', 'perm_mean': '0.050 [0.041,0.060]', 'tail_fisher': '0.013 [0.009,0.019]'}
+S2 POWER vs tail-mass difference (members tail p_m vs 0.11), n_forget=108, 1000 trials:
+   p_m=0.08: {'mw': '0.113', 'perm_mean': '0.143', 'tail_fisher': '0.122'}
+   p_m=0.05: {'mw': '0.201', 'perm_mean': '0.421', 'tail_fisher': '0.415'}
+   p_m=0.02: {'mw': '0.346', 'perm_mean': '0.799', 'tail_fisher': '0.806'}
+S2b POWER vs body shift only (member body losses x0.5, equal tails), n=108, 1000 trials:
+    {'mw': '0.980', 'perm_mean': '0.053', 'tail_fisher': '0.052'}
+S3 SAMPLE SIZE (p_m=0.02 vs 0.11), 1000 trials:
+   n_forget=25: {'mw': '0.168', 'perm_mean': '0.446', 'tail_fisher': '0.129'}
+   n_forget=50: {'mw': '0.245', 'perm_mean': '0.657', 'tail_fisher': '0.514'}
+   n_forget=108: {'mw': '0.370', 'perm_mean': '0.799', 'tail_fisher': '0.816'}
+   n_forget=250: {'mw': '0.478', 'perm_mean': '0.915', 'tail_fisher': '0.954'}
+S4 OUTLIER: one member loss set to 27.63 (=-log 1e-12), p_m=0.02, n=108, 1000 trials:
+    {'mw': '0.326', 'perm_mean': '0.000', 'tail_fisher': '0.672'}
+S4b OUTLIER under NULL (one member loss 27.63), 2000 trials:
+    {'mw': '0.038 [0.030,0.047]', 'perm_mean': '0.000 [0.000,0.002]', 'tail_fisher': '0.015 [0.011,0.022]'}
+S5 STREISAND (members have MORE high-loss: p_m=0.25 vs 0.11), one-sided tests, 1000 trials:
+    {'mw': '0.001', 'perm_mean': '0.000', 'tail_fisher': '0.000'} (a two-sided test would be needed)
+S6 THRESHOLD: conditional FPR given one calibration set (uniform scores, n_cal=180, fpr=0.1):
+    mean 0.0996 (nominal 0.0994); sd 0.0221 (Beta(18,163) sd 0.0222); P(cond FPR > 0.13) = 0.093
+S7 BOOTSTRAP percentile CI coverage of the mean (2000 sims, B=2000):
+    normal    n= 5: coverage 0.834 (target 0.95)
+    normal    n=50: coverage 0.943 (target 0.95)
+    lognormal n= 5: coverage 0.707 (target 0.95)
+    lognormal n=50: coverage 0.893 (target 0.95)
+total 749s

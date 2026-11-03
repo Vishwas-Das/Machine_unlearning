@@ -1,0 +1,238 @@
+{
+  "code_sha256": "814f3956c7cd3cf931cceffb6b5bdc504e24a0baf086de5d3ae8c724035846eb",
+  "config": {
+    "data": {
+      "forget_class": 3,
+      "forget_fraction": 0.1,
+      "forget_mode": "class",
+      "name": "digits",
+      "test_size": 0.25
+    },
+    "model": {
+      "kind": "logreg",
+      "params": {
+        "C": 1.0,
+        "max_iter": 2000
+      }
+    },
+    "model_seeds": [
+      0,
+      1,
+      2
+    ],
+    "name": "digits_logreg_class",
+    "output_dir": "runs",
+    "split_seed": 0
+  },
+  "config_sha256": "1ee7e068c54b2148a3469f792e4550f7efbe77df8ddf1c6ff5f68839ce3d6343",
+  "created_utc": "2026-10-29T19:35:56Z",
+  "dataset": {
+    "labels": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "n_features": 64,
+    "n_samples": 1797,
+    "name": "digits",
+    "sha256": "f6d9e39f37dc45d327f6db33428ee58970ccceabb2535a5c179de35886b70443"
+  },
+  "environment": {
+    "cpu_count": 12,
+    "git_commit": null,
+    "machine": "AMD64",
+    "packages": {
+      "PyYAML": "6.0.3",
+      "joblib": "1.6.0",
+      "numpy": "2.5.4",
+      "scikit-learn": "1.9.1",
+      "scipy": "1.18.1",
+      "threadpoolctl": "3.7.0"
+    },
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "threadpools": [
+      {
+        "internal_api": "openblas",
+        "num_threads": 12,
+        "version": "0.3.34.106.0"
+      },
+      {
+        "internal_api": "openmp",
+        "num_threads": 12,
+        "version": null
+      },
+      {
+        "internal_api": "openblas",
+        "num_threads": 12,
+        "version": "0.3.31.dev"
+      }
+    ]
+  },
+  "models": [
+    {
+      "convergence_warning": false,
+      "file": "original_seed0.joblib",
+      "fit_seconds": 0.07180780000635423,
+      "hit_max_iter": false,
+      "max_iter": 2000,
+      "n_iter": 32,
+      "n_train": 1347,
+      "path": "checkpoints/original_seed0.joblib",
+      "role": "original",
+      "seed": 0,
+      "sha256": "d1e23e2e68ecffdc90c82cc351c22f953c78de062abd669d9de8b38b6c383a05",
+      "sklearn_version": "1.9.1",
+      "train_indices_sha256": "f2628e8cf0fbd507ea1787aa89b6591f0c59479d5f72a1f29dd2138c1cce7c9e",
+      "trained_on": "train"
+    },
+    {
+      "convergence_warning": false,
+      "file": "reference_seed0.joblib",
+      "fit_seconds": 0.05419809999875724,
+      "hit_max_iter": false,
+      "max_iter": 2000,
+      "n_iter": 28,
+      "n_train": 1210,
+      "path": "checkpoints/reference_seed0.joblib",
+      "role": "reference",
+      "seed": 0,
+      "sha256": "a34951ee034b6a808e72d36e05d935522d087ec511293e3c5f3f774e5e33c68c",
+      "sklearn_version": "1.9.1",
+      "train_indices_sha256": "1a6e1982680839fae13e004d166ef6238dadfc308ae234de114b335ef9bb12b7",
+      "trained_on": "retain"
+    },
+    {
+      "convergence_warning": false,
+      "file": "original_seed1.joblib",
+      "fit_seconds": 0.06617499998537824,
+      "hit_max_iter": false,
+      "max_iter": 2000,
+      "n_iter": 32,
+      "n_train": 1347,
+      "path": "checkpoints/original_seed1.joblib",
+      "role": "original",
+      "seed": 1,
+      "sha256": "b6ff3f7d66a025b0b17389f0e3f0b8a6b40866cd47f89b6dd5460313332a7b42",
+      "sklearn_version": "1.9.1",
+      "train_indices_sha256": "f2628e8cf0fbd507ea1787aa89b6591f0c59479d5f72a1f29dd2138c1cce7c9e",
+      "trained_on": "train"
+    },
+    {
+      "convergence_warning": false,
+      "file": "reference_seed1.joblib",
+      "fit_seconds": 0.04903799999738112,
+      "hit_max_iter": false,
+      "max_iter": 2000,
+      "n_iter": 28,
+      "n_train": 1210,
+      "path": "checkpoints/reference_seed1.joblib",
+      "role": "reference",
+      "seed": 1,
+      "sha256": "7a9c8dcc7410054e935b5dd11440525d8665f27dc5c9c6ca3fd1b04e71193e42",
+      "sklearn_version": "1.9.1",
+      "train_indices_sha256": "1a6e1982680839fae13e004d166ef6238dadfc308ae234de114b335ef9bb12b7",
+      "trained_on": "retain"
+    },
+    {
+      "convergence_warning": false,
+      "file": "original_seed2.joblib",
+      "fit_seconds": 0.05591589998221025,
+      "hit_max_iter": false,
+      "max_iter": 2000,
+      "n_iter": 32,
+      "n_train": 1347,
+      "path": "checkpoints/original_seed2.joblib",
+      "role": "original",
+      "seed": 2,
+      "sha256": "937f58ddaceceaf6a62f5ac076f9b5185e4d492531d30037ce20075fca08f0a5",
+      "sklearn_version": "1.9.1",
+      "train_indices_sha256": "f2628e8cf0fbd507ea1787aa89b6591f0c59479d5f72a1f29dd2138c1cce7c9e",
+      "trained_on": "train"
+    },
+    {
+      "convergence_warning": false,
+      "file": "reference_seed2.joblib",
+      "fit_seconds": 0.06487750000087544,
+      "hit_max_iter": false,
+      "max_iter": 2000,
+      "n_iter": 28,
+      "n_train": 1210,
+      "path": "checkpoints/reference_seed2.joblib",
+      "role": "reference",
+      "seed": 2,
+      "sha256": "64159db8656458b58c1e75b00466ec547ec0bff4411c2701c6aa8a1ac27a7864",
+      "sklearn_version": "1.9.1",
+      "train_indices_sha256": "1a6e1982680839fae13e004d166ef6238dadfc308ae234de114b335ef9bb12b7",
+      "trained_on": "retain"
+    }
+  ],
+  "splits": {
+    "class_counts": {
+      "forget": [
+        0,
+        0,
+        0,
+        137,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retain": [
+        133,
+        136,
+        133,
+        0,
+        136,
+        136,
+        136,
+        134,
+        131,
+        135
+      ],
+      "test": [
+        45,
+        46,
+        44,
+        46,
+        45,
+        46,
+        45,
+        45,
+        43,
+        45
+      ],
+      "train": [
+        133,
+        136,
+        133,
+        137,
+        136,
+        136,
+        136,
+        134,
+        131,
+        135
+      ]
+    },
+    "path": "splits.npz",
+    "sha256": "49431bde04226f19a9aa4dcb545ad66a2b2f0ab5c05d02f4d6f450141cb0390e",
+    "sizes": {
+      "forget": 137,
+      "retain": 1210,
+      "test": 450,
+      "train": 1347
+    }
+  },
+  "train_seconds_total": 0.7133334999962244
+}
