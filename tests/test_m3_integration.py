@@ -123,3 +123,14 @@ def test_weighted_forget_in_controlled_config_roundtrip():
     cfg = controlled_config_from_dict(raw)
     assert cfg.to_dict()["data"]["forget_class_weights"] == list(W)
     assert controlled_config_from_dict(cfg.to_dict()).hash() == cfg.hash()
+
+
+def test_report_builds(serial_run):
+    pytest.importorskip("matplotlib")
+    from unlearnbench.report import build_report
+
+    path = build_report(serial_run)
+    text = path.read_text(encoding="utf-8")
+    assert "Validity check" in text and "not** evidence of forgetting" in text
+    for f in ("verdicts.png", "tradeoff.png", "null_pvalues.png"):
+        assert (path.parent / f).stat().st_size > 1000
