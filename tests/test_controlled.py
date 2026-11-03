@@ -179,3 +179,35 @@ def test_no_model_trains_on_audit_or_test(run):
                index_hash(np.concatenate([s.retain, np.repeat(s.forget, 3)]))}
     for c in ("original", "reference_a", "reference_b", "dup3_stress"):
         assert rows[(1, c)]["info_trained_on_indices_sha256"] in allowed
+
+
+def test_summarize_with_zero_successful_replicates():
+    cfg = controlled_config_from_dict(RAW)
+    rows = [{"replicate": 0, "status": "failed", "error": "x"},
+            {"replicate": 1, "status": "failed", "error": "y"}]
+    s = controlled.summarize(cfg, rows)
+    assert s["n_replicates_ok"] == 0 and s["failed_replicates"] == [0, 1]
+
+
+def test_leakage_guard_is_explicit_error(monkeypatch, tmp_path):
+    """Corrupt make_splits so a reference trains on forget: must raise even under -O."""
+    import unlearnbench.data as data_mod
+
+    real = data_mod.make_splits
+
+    def bad(y, cfg, seed):
+        s = real(y, cfg, seed)
+        return type(s)(train=s.train, test=s.test, forget=s.forget,
+                       retain=np.union1d(s.retain, s.forget[:3]),
+                       audit_cal=s.audit_cal, audit_eval=s.audit_eval)
+
+    monkeypatch.setattr(controlled, "make_splits", bad)
+    run = run_controlled(controlled_config_from_dict({**RAW, "replicates": 1}), tmp_path / "r")
+    rows = _rows(run)
+    assert rows[0]["status"] == "failed" and "LeakageError" in rows[0]["error"]
+
+
+def test_validation_block_reports_reference_attack_tpr(run):
+    v = json.loads((run / "summary.json").read_text())["validation"]
+    assert set(v["sample_attack_tpr_on_forget_for_absent"]) == {"reference_a", "reference_b"}
+    assert v["dependence_notes"]

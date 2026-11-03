@@ -1,13 +1,18 @@
 """Loss-threshold membership-inference baseline and supporting statistics.
 
-Setup (see docs/METRICS.md for assumptions and failure modes):
+Setup (assumptions and failure modes: docs/statistical_validation/
+2026-11-03_methodology_review/AUDIT_METHODOLOGY_REVIEW.md):
 - Score: per-sample cross-entropy loss of the audited model; lower loss = "more member-like".
 - Members: the forget set (samples the ORIGINAL model was trained on).
 - Non-members: audit_eval samples, never trained on by any model.
 - Threshold: chosen from audit_cal (non-members only), never from evaluated samples.
 - Model-level decision: one-sided Mann-Whitney test of "forget losses are stochastically
   smaller than audit_eval losses". For a model never trained on the forget set, forget and
-  audit_eval samples are exchangeable, so the null hypothesis holds by construction.
+  audit_eval samples are APPROXIMATELY exchangeable: the forget set is a simple random
+  sample of train while the audit pool is class-stratified, so their class mixes differ
+  slightly (measured effect negligible on digits; see the review). Validity also requires
+  the non-member pool to come from the same distribution as the forget set; under
+  distribution shift these tests detect the shift, not membership.
 
 A non-significant result does not show that a model has forgotten anything; the test may
 simply lack power.
@@ -33,10 +38,17 @@ def per_sample_loss(proba: np.ndarray, y: np.ndarray, labels: np.ndarray) -> np.
 
 
 def membership_auc(member_loss: np.ndarray, nonmember_loss: np.ndarray) -> float:
-    """P(member loss < non-member loss) + 0.5 * P(tie). 0.5 = no separation."""
-    m = np.asarray(member_loss)[:, None]
-    n = np.asarray(nonmember_loss)[None, :]
-    return float(np.mean((m < n) + 0.5 * (m == n)))
+    """P(member loss < non-member loss) + 0.5 * P(tie). 0.5 = no separation.
+
+    Computed from mid-ranks (O(n log n) memory/time instead of an n_m x n_n matrix).
+    """
+    m = np.asarray(member_loss, dtype=np.float64)
+    n = np.asarray(nonmember_loss, dtype=np.float64)
+    ranks = stats.rankdata(np.r_[m, n])  # average ranks for ties
+    # Sum over members of #{non-members with larger loss} + 0.5 * #{ties} equals
+    # n_m * n_n - (R_m - n_m (n_m + 1) / 2), where R_m is the members' rank sum.
+    u_greater = ranks[: len(m)].sum() - len(m) * (len(m) + 1) / 2
+    return float(1.0 - u_greater / (len(m) * len(n)))
 
 
 def member_test(member_loss: np.ndarray, nonmember_loss: np.ndarray) -> dict:

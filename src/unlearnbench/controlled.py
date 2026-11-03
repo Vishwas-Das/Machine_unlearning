@@ -53,6 +53,10 @@ EVAL_SPLITS = ("retain", "forget", "test")
 REFERENCE = "reference_a"
 
 
+class LeakageError(RuntimeError):
+    """A model's training data overlaps data it must never see."""
+
+
 @dataclass(frozen=True)
 class UnlearningConfig:
     finetune_epochs: tuple[int, ...] = (1, 5, 20)
@@ -220,10 +224,12 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
     seed_of = {"original": seeds["original"], "reference_a": seeds["reference_a"],
                "reference_b": seeds["reference_b"], f"dup{factor}_stress": seeds["stress"]}
     for name, idx in train_sets.items():
-        # Leakage guards: no model ever trains on test/audit; references never on forget.
-        assert np.intersect1d(idx, forbidden).size == 0
-        if name.startswith("reference"):
-            assert np.intersect1d(idx, splits.forget).size == 0
+        # Leakage guards (explicit errors, not asserts, so they survive `python -O`):
+        # no model ever trains on test/audit; references never on forget.
+        if np.intersect1d(idx, forbidden).size:
+            raise LeakageError(f"{name}: training indices overlap test/audit splits")
+        if name.startswith("reference") and np.intersect1d(idx, splits.forget).size:
+            raise LeakageError(f"{name}: reference training indices overlap the forget set")
         models[name], info[name] = _fit(cfg.model, X, y, idx, seed_of[name])
         info[name].update(trained_on_indices_sha256=index_hash(idx), n_train=int(len(idx)),
                           seed=seed_of[name])
@@ -311,6 +317,14 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
     reps = sorted({x["replicate"] for x in ok} - set(failed))
     by = {(x["replicate"], x["condition"]): x for x in ok if x["replicate"] in reps}
     B = cfg.bootstrap_samples
+    if not reps:
+        return {
+            "n_replicates_ok": 0,
+            "failed_replicates": failed,
+            "per_condition": {},
+            "validation": {},
+            "note": "No replicate completed successfully; nothing to summarise.",
+        }
 
     def stat(values):
         v = np.asarray(values, dtype=float)
@@ -352,14 +366,28 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
         "validation": {
             "false_positive_rate_on_absent": {c: per_condition[c]["mia_flag_rate"] for c in absent},
             "detection_rate_on_present": {c: per_condition[c]["mia_flag_rate"] for c in present},
+            # The null check for the sample-level attack: on a model that never saw the
+            # forget set, the fraction of forget samples flagged should be ~ nominal FPR.
+            "sample_attack_tpr_on_forget_for_absent": {
+                c: per_condition[c]["attack_tpr"] for c in absent
+            },
+            # FPR on audit_eval only confirms the threshold calibration (non-members for
+            # every condition); it says nothing about membership.
             "sample_attack_fpr_on_audit_eval": {
                 c: per_condition[c]["attack_fpr"] for c in cfg.conditions
             },
             "nominal_sample_fpr": ok[0]["attack_nominal_fpr"] if ok else None,
+            "dependence_notes": [
+                "unchanged_control is the original model: identical outputs, not independent evidence.",
+                "reference_a and reference_b share retain/forget/audit sets within a replicate: "
+                "do not pool them as independent trials.",
+                "finetune_k* conditions all derive from the same original model per replicate.",
+            ],
         },
         "note": (
             "Rates and intervals are conditional on the digits dataset, this MLP, these split "
-            "sizes and this design. Failure to flag membership is not evidence of forgetting."
+            "sizes and this design. Failure to flag membership is not evidence of forgetting. "
+            "Percentile bootstrap intervals under-cover for small n (e.g. n=5): treat as descriptive."
         ),
     }
 
