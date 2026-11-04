@@ -28,6 +28,16 @@ VERDICT_LABELS = {
 TRUTH_ORDER = ("absent", "present", "present_amplified", "unknown")
 
 
+def _pyplot():
+    """Headless rendering: never pick an interactive (Tk) backend from a report generator."""
+    import matplotlib
+
+    matplotlib.use("Agg", force=True)
+    import matplotlib.pyplot as plt
+
+    return plt
+
+
 def _load(run_dir: Path):
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     rows = [json.loads(x) for x in (run_dir / "results.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -52,7 +62,7 @@ def _style(ax):
 
 
 def fig_verdicts(summary: dict, out: Path) -> None:
-    import matplotlib.pyplot as plt
+    plt = _pyplot()
 
     conds = _ordered_conditions(summary)
     pc = summary["per_condition"]
@@ -86,8 +96,10 @@ def fig_verdicts(summary: dict, out: Path) -> None:
     plt.close(fig)
 
 
-def fig_tradeoff(summary: dict, out: Path) -> None:
-    import matplotlib.pyplot as plt
+def fig_tradeoff(summary: dict, rows: list[dict], out: Path) -> None:
+    """Median and inter-quartile range over replicates (not means: per-replicate forget loss
+    is heavy-tailed and a few collapsed replicates would drag a mean; adversarial review F8)."""
+    plt = _pyplot()
 
     pc = summary["per_condition"]
     groups = {"absent": SERIES[0], "present": SERIES[1], "unknown": SERIES[2]}
@@ -99,21 +111,27 @@ def fig_tradeoff(summary: dict, out: Path) -> None:
     for i, c in enumerate(_ordered_conditions(summary)):
         e = pc[c]
         g = "present" if e["ground_truth_influence"].startswith("present") else e["ground_truth_influence"]
-        x, yv = e["forget_mean_loss"], e["test_accuracy"]
-        xe = np.abs(np.array(x["ci95_t"]) - x["mean"])[:, None]
-        ye = np.abs(np.array(yv["ci95_t"]) - yv["mean"])[:, None]
-        ax.errorbar(x["mean"], yv["mean"], xerr=xe, yerr=ye, fmt="o", ms=6, color=groups[g],
+        cr = [r for r in rows if r["condition"] == c]
+        xs = np.array([r["forget_mean_loss"] for r in cr])
+        ys = np.array([r["test_accuracy"] for r in cr])
+        qx, qy = np.percentile(xs, [25, 50, 75]), np.percentile(ys, [25, 50, 75])
+        xe = np.array([[qx[1] - qx[0]], [qx[2] - qx[1]]])
+        ye = np.array([[qy[1] - qy[0]], [qy[2] - qy[1]]])
+        ax.errorbar(qx[1], qy[1], xerr=xe, yerr=ye, fmt="o", ms=6, color=groups[g],
                     mec=SURFACE, mew=1.5, elinewidth=1, label=None if g in seen else f"influence {g}")
+        n_fail = sum(bool(r.get("utility_gate", {}).get("failed")) for r in cr)
+        x, yv = {"mean": qx[1]}, {"mean": qy[1]}
         seen.add(g)
         dx, dy = offsets[i % len(offsets)]
-        ax.annotate(c, (x["mean"], yv["mean"]), xytext=(dx, dy), textcoords="offset points",
+        label = c + (f" (gate failed {n_fail}/{len(cr)})" if n_fail else "")
+        ax.annotate(label, (x["mean"], yv["mean"]), xytext=(dx, dy), textcoords="offset points",
                     fontsize=7, color=INK_2, ha="left" if dx > 0 else "right",
                     arrowprops={"arrowstyle": "-", "color": GRID, "lw": 0.6})
     ax.set_xscale("log")
     ax.set_xlabel("mean forget-set loss (log scale; reference models ≈ 'what forgetting looks like')",
                   color=INK_2, fontsize=8)
     ax.set_ylabel("held-out test accuracy", color=INK_2, fontsize=8)
-    ax.set_title("Forgetting vs utility (means, 95% t-intervals over replicates)", color=INK,
+    ax.set_title("Forgetting vs utility (median and inter-quartile range over replicates)", color=INK,
                  fontsize=10, loc="left")
     ax.legend(fontsize=7, frameon=False, labelcolor=INK, loc="lower left")
     fig.tight_layout()
@@ -122,7 +140,7 @@ def fig_tradeoff(summary: dict, out: Path) -> None:
 
 
 def fig_null_pvalues(rows: list[dict], out: Path) -> None:
-    import matplotlib.pyplot as plt
+    plt = _pyplot()
 
     ref = [r for r in rows if r["condition"] == "reference_a"]
     panels = [("mw_rank", "under"), ("capped_mean", "under"), ("mw_rank", "over"), ("capped_mean", "over")]
@@ -154,13 +172,15 @@ def _fmt_mean(m: dict, digits: int = 4) -> str:
 def build_report(run_dir: str | Path, figures: bool = True) -> Path:
     run_dir = Path(run_dir)
     summary, rows, manifest = _load(run_dir)
+    if summary.get("n_replicates_ok", 0) == 0:
+        raise ValueError(f"no successful replicates in {run_dir} (failed: {summary.get('failed_replicates')})")
     if summary.get("protocol") != "m3_holm_two_family_v1":
         raise ValueError("report requires a run with audit.protocol = m3_holm_two_family_v1")
     out_dir = run_dir / "report"
     out_dir.mkdir(exist_ok=True)
     if figures:
         fig_verdicts(summary, out_dir / "verdicts.png")
-        fig_tradeoff(summary, out_dir / "tradeoff.png")
+        fig_tradeoff(summary, rows, out_dir / "tradeoff.png")
         fig_null_pvalues(rows, out_dir / "null_pvalues.png")
 
     pc = summary["per_condition"]
@@ -222,18 +242,34 @@ def build_report(run_dir: str | Path, figures: bool = True) -> Path:
                      f"{v['RESIDUAL_MEMBERSHIP_DETECTED']['rate']:.3f} | "
                      f"{v['OVER_FORGETTING_DETECTED']['rate']:.3f} | "
                      f"{v['DISTRIBUTIONAL_ANOMALY_BOTH_DIRECTIONS']['rate']:.3f} |")
+    L += ["", "## Pre-specified outcome per audited model (utility gate overrides the verdict)", "",
+          "Gate: derived models fail if the divergence guard tripped or test/retain accuracy fell "
+          "> 2 pp below the replicate's original. A NONE verdict on a gate-failed model is not a pass.", "",
+          "| condition | FAILED_UTILITY | diverged | under | over | both | NONE | extreme-forget-loss flag |",
+          "|---|---|---|---|---|---|---|---|"]
+    for c in conds:
+        o = pc[c].get("outcome")
+        if not o:
+            continue
+        L.append(f"| {c} | {o['FAILED_UTILITY']['k']}/{o['FAILED_UTILITY']['n']} | {o['diverged']['k']} | "
+                 f"{o['RESIDUAL_MEMBERSHIP_DETECTED']['k']} | {o['OVER_FORGETTING_DETECTED']['k']} | "
+                 f"{o['DISTRIBUTIONAL_ANOMALY_BOTH_DIRECTIONS']['k']} | {o['NO_EVIDENCE_OF_DIFFERENCE']['k']} | "
+                 f"{o['extreme_forget_loss_flag']['k']} |")
     L += ["", "![verdicts](verdicts.png)", "",
-          "## Utility and forgetting (mean [95% t-interval] over replicates)", "",
+          "## Utility and forgetting (mean [95% t-interval] over replicates; collapsed replicates included — "
+          "see the outcome table)", "",
           "| condition | retain acc | test acc | test macro-F1 | forget acc | forget mean loss | "
-          "TV to reference_a (forget) | legacy MW flag rate | fit s |",
-          "|---|---|---|---|---|---|---|---|---|"]
+          "TV to reference_a (forget) | legacy MW flag rate | fit s (wall) | fit s (CPU) |",
+          "|---|---|---|---|---|---|---|---|---|---|"]
     for c in conds:
         e = pc[c]
         tv = _fmt_mean(e["forget_tv_vs_ref"]) if "forget_tv_vs_ref" in e else "—"
+        # CPU time is unaffected by machine sleep; absent in runs made before it was recorded.
+        cpu = f"{e['info_fit_cpu_seconds']['mean']:.2f}" if "info_fit_cpu_seconds" in e else "—"
         L.append(f"| {c} | {_fmt_mean(e['retain_accuracy'])} | {_fmt_mean(e['test_accuracy'])} | "
                  f"{_fmt_mean(e['test_macro_f1'])} | {_fmt_mean(e['forget_accuracy'])} | "
                  f"{_fmt_mean(e['forget_mean_loss'])} | {tv} | {e['mia_flag_rate']['rate']:.3f} | "
-                 f"{e['info_fit_seconds']['mean']:.2f} |")
+                 f"{e['info_fit_seconds']['mean']:.2f} | {cpu} |")
     L += ["", "![tradeoff](tradeoff.png)", "",
           "## Null calibration", "", "![null p-values](null_pvalues.png)", "",
           "## Notes", "",

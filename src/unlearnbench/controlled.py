@@ -60,6 +60,49 @@ class LeakageError(RuntimeError):
     """A model's training data overlaps data it must never see."""
 
 
+# Protocol amendment A3 (pre-specified before the confirmatory run).
+UTILITY_GATE_MAX_DROP = 0.02   # absolute accuracy drop vs the replicate's original (test or retain)
+EXTREME_FLAG_P = 0.01          # null probability bound for the extreme-forget-loss flag
+GATED_PREFIXES = ("finetune_k",)
+
+
+def _utility_gate(name: str, row: dict, orig_acc: dict, info: dict) -> dict:
+    """Derived ('unlearned') models fail the gate if the divergence guard tripped or test or
+    retain accuracy dropped by more than UTILITY_GATE_MAX_DROP vs the same replicate's original.
+    Freshly trained models (original, references, stress) are not gated."""
+    applies = (name == "unchanged_control" or name.startswith(GATED_PREFIXES)
+               or ground_truth(name) == "unknown")
+    diverged = bool(info.get("diverged", False))
+    test_drop = orig_acc.get("test", row["test_accuracy"]) - row["test_accuracy"]
+    retain_drop = orig_acc.get("retain", row["retain_accuracy"]) - row["retain_accuracy"]
+    failed = applies and (diverged or test_drop > UTILITY_GATE_MAX_DROP
+                          or retain_drop > UTILITY_GATE_MAX_DROP)
+    return {"applies": bool(applies), "diverged": diverged, "test_drop": float(test_drop),
+            "retain_drop": float(retain_drop), "failed": bool(failed)}
+
+
+def _extreme_forget_flag(forget_loss: np.ndarray, cal_loss: np.ndarray) -> dict:
+    """Diagnostic flag for 'sacrificed' forget samples (adversarial review F5).
+
+    Under exchangeability of forget and calibration losses, the probability that the k
+    largest of F u C all come from F is prod_{i<k} (n_F - i) / (n_F + n_C - i). k* is the
+    smallest k with probability <= EXTREME_FLAG_P; the flag is raised if the top k* losses
+    all come from the forget set. Not part of the Holm families."""
+    n_f, n_c = len(forget_loss), len(cal_loss)
+    prob, k_star = 1.0, None
+    for i in range(n_f):
+        prob *= (n_f - i) / (n_f + n_c - i)
+        if prob <= EXTREME_FLAG_P:
+            k_star = i + 1
+            break
+    pooled = np.concatenate([forget_loss, cal_loss])
+    is_f = np.r_[np.ones(n_f, bool), np.zeros(n_c, bool)]
+    order = np.argsort(-pooled, kind="stable")
+    run = int(np.argmin(is_f[order])) if not is_f.all() else n_f  # leading forget-only run
+    return {"k_star": k_star, "top_run_from_forget": run,
+            "flag": bool(k_star is not None and run >= k_star)}
+
+
 @dataclass(frozen=True)
 class UnlearningConfig:
     finetune_epochs: tuple[int, ...] = (1, 5, 20)
@@ -142,6 +185,15 @@ class ControlledConfig:
             seen.add(name)
         if self.audit.protocol not in PROTOCOLS:
             raise ValueError(f"audit.protocol must be one of {PROTOCOLS}")
+        if not isinstance(self.audit.stratify_by_class, bool) or \
+                not isinstance(self.audit.reference_calibrated_family, bool):
+            raise ValueError("audit.stratify_by_class and audit.reference_calibrated_family must be booleans")
+        if not isinstance(self.save_checkpoints, bool):
+            raise ValueError("save_checkpoints must be a boolean")
+        if not _is_int(self.bootstrap_samples) or self.bootstrap_samples < 100:
+            raise ValueError("bootstrap_samples must be an int >= 100")
+        if self.unlearning.methods:
+            _validate_method_specs(self.unlearning.methods)
         if self.audit.reference_calibrated_family and self.audit.protocol == "legacy":
             raise ValueError("audit.reference_calibrated_family requires the m3 protocol")
         if not _is_int(self.audit.n_permutations) or self.audit.n_permutations < 99:
@@ -188,6 +240,27 @@ class ControlledConfig:
     @property
     def method_names(self) -> set[str]:
         return {m["name"] for m in self.unlearning.methods}
+
+
+def _validate_method_specs(methods) -> None:
+    """QA-2: the function must be a registered unlearning method and the params must bind."""
+    import inspect
+
+    from . import gradient_unlearning
+
+    registry = getattr(gradient_unlearning, "METHODS", {})
+    for m in methods:
+        fn = registry.get(m["function"])
+        if fn is None:
+            raise ValueError(f"unknown unlearning function {m['function']!r}; "
+                             f"registered: {sorted(registry)}")
+        params = dict(m.get("params", {}))
+        if any(str(key).startswith("_") for key in params):
+            raise ValueError("private hyperparameters (leading underscore) are not allowed")
+        try:
+            inspect.signature(fn).bind(None, None, None, None, None, 0, **params)
+        except TypeError as exc:
+            raise ValueError(f"invalid params for {m['function']}: {exc}") from None
 
 
 GROUND_TRUTH = {
@@ -255,12 +328,14 @@ def replicate_seeds(base_seed: int, replicates: int) -> list[dict[str, int]]:
 
 
 def _fit(cfg: ModelConfig, X, y, idx, seed):
+    c0 = time.process_time()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ConvergenceWarning)
         model, seconds = train_model(cfg, X, y, idx, seed)
     clf = model.named_steps["clf"]
     return model, {
         "fit_seconds": seconds,
+        "fit_cpu_seconds": time.process_time() - c0,  # unaffected by machine sleep
         "n_iter": int(clf.n_iter_),
         "hit_max_iter": bool(clf.n_iter_ >= clf.max_iter),
         "convergence_warning": any(issubclass(w.category, ConvergenceWarning) for w in caught),
@@ -308,12 +383,15 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
                           seed=seed_of[name])
 
     models["unchanged_control"] = unchanged_control(models["original"])
-    info["unchanged_control"] = {"fit_seconds": 0.0, "algorithm": "none", "is_control": True,
+    info["unchanged_control"] = {"fit_seconds": 0.0, "fit_cpu_seconds": 0.0, "algorithm": "none",
+                                 "is_control": True,
                                  "derived_from": "original"}
     for k in cfg.unlearning.finetune_epochs:
         name = f"finetune_k{k}"
+        c0 = time.process_time()
         models[name], ft = finetune(models["original"], X, y, splits.retain, k, seeds["finetune"])
-        info[name] = {**ft, "algorithm": "finetune_on_retain", "derived_from": "original",
+        info[name] = {**ft, "fit_cpu_seconds": time.process_time() - c0,
+                      "algorithm": "finetune_on_retain", "derived_from": "original",
                       "seed": seeds["finetune"],
                       "finetuned_on_indices_sha256": index_hash(splits.retain)}
 
@@ -321,14 +399,17 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
         from . import gradient_unlearning  # imported lazily; only needed for these methods
 
         for spec in cfg.unlearning.methods:
+            # Name is allow-listed against gradient_unlearning.METHODS at config load (QA-2);
+            # resolved here via the module attribute.
             fn = getattr(gradient_unlearning, spec["function"], None)
             if fn is None or not callable(fn):
                 raise ValueError(f"unknown unlearning function {spec['function']!r}")
             name = spec["name"]
-            t_m = time.perf_counter()
+            t_m, c_m = time.perf_counter(), time.process_time()
             models[name], m_info = fn(models["original"], X, y, splits.retain, splits.forget,
                                       seeds["unlearn"], **dict(spec.get("params", {})))
-            info[name] = {"fit_seconds": time.perf_counter() - t_m, **m_info,
+            info[name] = {"fit_seconds": time.perf_counter() - t_m,
+                          "fit_cpu_seconds": time.process_time() - c_m, **m_info,
                           "algorithm": spec["function"], "derived_from": "original",
                           "seed": seeds["unlearn"], "hyperparameters": dict(spec.get("params", {}))}
 
@@ -336,6 +417,7 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
     sets = {"retain": splits.retain, "forget": splits.forget, "test": splits.test}
 
     rows = []
+    orig_acc: dict[str, float] = {}
     for name in cfg.conditions:
         p = proba[name]
         row: dict[str, Any] = {
@@ -351,8 +433,13 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
                 y_pred = labels[np.argmax(p[idx], axis=1)]
                 row[f"{split}_per_class"] = _per_class(y[idx], y_pred, labels)
 
+        if name == "original":
+            orig_acc = {"test": row["test_accuracy"], "retain": row["retain_accuracy"]}
+        row["utility_gate"] = _utility_gate(name, row, orig_acc, info[name])
+
         loss = per_sample_loss(p, y, labels)
         member, cal, ev = loss[splits.forget], loss[splits.audit_cal], loss[splits.audit_eval]
+        row["extreme_forget_loss"] = _extreme_forget_flag(member, cal)
         row["forget_mean_loss"] = float(member.mean())
         row["audit_eval_mean_loss"] = float(ev.mean())
         row["forget_mean_true_conf"] = float(np.exp(-member).mean())
@@ -367,7 +454,7 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
         row["frac_zero_loss_forget"] = float(np.mean(member == 0.0))
 
         if cfg.audit.protocol == "m3_holm_two_family_v1":
-            perm_seed = [seeds["split"], 7, zlib.crc32(name.encode())]
+            perm_seed = [seeds["split"], 7]  # shared by all conditions of the replicate
             fam = audit_family.audit(
                 member, ev, cal, y[splits.forget], y[splits.audit_eval], seed=perm_seed,
                 n_perm=cfg.audit.n_permutations, stratify=cfg.audit.stratify_by_class)
@@ -379,13 +466,14 @@ def run_replicate(cfg: ControlledConfig, X, y, labels, r: int, seeds: dict, run_
             row["family_holm_over"] = fam.holm_over
             row["family_effects"] = fam.effects
             row["family_diagnostics"] = fam.diagnostics
+            row["audit_outcome"] = (UTILITY_FAILURE if row["utility_gate"]["failed"] else fam.verdict)
 
         if cfg.audit.reference_calibrated_family and name != AUDITOR_REFERENCE:
             # d_i: audited loss minus the auditor reference's loss on the same sample. Under
             # H0 (audited model and auditor reference both depend on the data only through
             # retain), d is within-class exchangeable over forget u audit -> exact test.
             d = loss - per_sample_loss(proba[AUDITOR_REFERENCE], y, labels)
-            rc_seed = [seeds["split"], 13, zlib.crc32(name.encode())]
+            rc_seed = [seeds["split"], 13]
             rc = audit_family.audit(
                 d[splits.forget], d[splits.audit_eval], d[splits.audit_cal],
                 y[splits.forget], y[splits.audit_eval], seed=rc_seed,
@@ -425,7 +513,7 @@ SUMMARY_METRICS = (
     "forget_mean_loss", "audit_eval_mean_loss", "forget_mean_true_conf",
     "mia_auc", "attack_tpr", "attack_fpr",
     "forget_agreement_vs_ref", "forget_tv_vs_ref", "forget_abs_loss_diff_vs_ref",
-    "test_agreement_vs_ref", "test_tv_vs_ref", "info_fit_seconds",
+    "test_agreement_vs_ref", "test_tv_vs_ref", "info_fit_seconds", "info_fit_cpu_seconds",
 )
 PAIRED_VS_REFERENCE = ("forget_accuracy", "forget_mean_loss", "mia_auc", "attack_tpr")
 PAIRED_VS_REFERENCE_B = ("forget_tv_vs_ref", "forget_abs_loss_diff_vs_ref", "forget_agreement_vs_ref")
@@ -441,6 +529,7 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
         return {
             "n_replicates_ok": 0,
             "failed_replicates": failed,
+            "protocol": cfg.audit.protocol,
             "per_condition": {},
             "validation": {},
             "note": "No replicate completed successfully; nothing to summarise.",
@@ -480,6 +569,7 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
             }
         if cfg.audit.protocol == "m3_holm_two_family_v1":
             entry["family"] = _family_rates(cond_rows)
+            entry["outcome"] = _outcome_rates(cond_rows)
         if cfg.audit.reference_calibrated_family and c != AUDITOR_REFERENCE:
             entry["rc_family"] = _family_rates(cond_rows, prefix="rc")
         per_condition[c] = entry
@@ -536,6 +626,19 @@ def summarize(cfg: ControlledConfig, rows: list[dict]) -> dict:
 
 VERDICTS = (audit_family.VERDICT_UNDER, audit_family.VERDICT_OVER,
             audit_family.VERDICT_BOTH, audit_family.VERDICT_NONE)
+UTILITY_FAILURE = "FAILED_UTILITY"
+OUTCOMES = (UTILITY_FAILURE,) + VERDICTS
+
+
+def _outcome_rates(cond_rows: list[dict]) -> dict:
+    """Pre-specified per-model outcome (protocol amendment A3): FAILED_UTILITY overrides the
+    verdict for gated conditions; divergence and extreme-loss flags are reported alongside."""
+    n = len(cond_rows)
+    out = {o: _rate(sum(x.get("audit_outcome") == o for x in cond_rows), n) for o in OUTCOMES}
+    out["diverged"] = _rate(sum(bool(x["utility_gate"]["diverged"]) for x in cond_rows), n)
+    out["utility_gate_failed"] = _rate(sum(bool(x["utility_gate"]["failed"]) for x in cond_rows), n)
+    out["extreme_forget_loss_flag"] = _rate(sum(bool(x["extreme_forget_loss"]["flag"]) for x in cond_rows), n)
+    return out
 
 
 def _rate(k: int, n: int) -> dict:
@@ -594,7 +697,7 @@ def _replicate_job(job):
 
 
 def _run_one(cfg, X, y, labels, r, s, run_dir):
-    t_rep = time.perf_counter()
+    t_rep, c_rep = time.perf_counter(), time.process_time()
     try:
         splits, rep_rows = run_replicate(cfg, X, y, labels, r, s, run_dir)
         entry = {"replicate": r, "seeds": s, "split_sha256": splits.hash(),
@@ -605,16 +708,70 @@ def _run_one(cfg, X, y, labels, r, s, run_dir):
                      "traceback": traceback.format_exc()}]
         entry = {"replicate": r, "seeds": s, "status": "failed", "error": repr(exc)}
     entry["seconds"] = time.perf_counter() - t_rep
+    entry["cpu_seconds"] = time.process_time() - c_rep  # wall time includes any machine sleep
     return entry, rep_rows
 
 
+class _KeepAwake:
+    """Ask Windows not to idle-sleep while a run is in progress (no-op elsewhere).
+    Uses SetThreadExecutionState; the request ends when the run ends. Changes no settings."""
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+
+    def __enter__(self):
+        self.active = False
+        if os.name == "nt":
+            try:
+                import ctypes
+
+                self._k = ctypes.windll.kernel32
+                self.active = bool(self._k.SetThreadExecutionState(
+                    self.ES_CONTINUOUS | self.ES_SYSTEM_REQUIRED))
+            except Exception:  # best effort only; never fails a run
+                self.active = False
+        return self
+
+    def __exit__(self, *exc):
+        if self.active:
+            self._k.SetThreadExecutionState(self.ES_CONTINUOUS)
+        return False
+
+
+RESERVED_CONFIRMATORY_SEEDS = (0, 1, 2)
+FREEZE_FILE = Path(__file__).resolve().parents[2] / "docs" / "methodology" / "statistics" / "PROTOCOL_FREEZE.json"
+
+
+def check_confirmatory_freeze(cfg: ControlledConfig, freeze_file: Path = FREEZE_FILE) -> dict:
+    """A confirmatory run requires a freeze record whose protocol hash and config hash match."""
+    import hashlib
+
+    if not freeze_file.exists():
+        raise RuntimeError(f"protocol not frozen: {freeze_file} missing")
+    rec = json.loads(freeze_file.read_text(encoding="utf-8"))
+    proto = freeze_file.parent / rec["protocol_file"]
+    actual = hashlib.sha256(proto.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    if actual != rec["protocol_sha256"]:
+        raise RuntimeError("frozen protocol file has changed since the freeze")
+    if cfg.hash() not in rec["config_sha256"].values():
+        raise RuntimeError(f"config {cfg.name} (sha {cfg.hash()[:12]}) is not in the freeze record")
+    return rec
+
+
 def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None,
-                   workers: int = 1, single_thread: bool = False) -> Path:
+                   workers: int = 1, single_thread: bool = False,
+                   confirmatory: bool = False) -> Path:
     """Run all replicates. workers > 1 runs replicates in subprocesses, each with BLAS
     limited to one thread; single_thread=True applies the same limit in-process, so serial
     and parallel runs give identical numbers."""
     t0 = time.perf_counter()
     cfg_hash = cfg.hash()
+    freeze = None
+    if cfg.base_seed in RESERVED_CONFIRMATORY_SEEDS:
+        if not confirmatory:
+            raise RuntimeError(f"base_seed {cfg.base_seed} is reserved for confirmatory runs "
+                               "(DECISION_LOG D1/D8); pass confirmatory=True / --confirmatory")
+        freeze = check_confirmatory_freeze(cfg)
+    elif confirmatory:
+        raise RuntimeError("--confirmatory is only valid with a reserved base_seed")
     if run_dir is None:
         run_dir = new_run_dir(cfg.output_dir, cfg.name, cfg_hash)
     else:
@@ -633,10 +790,13 @@ def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None,
         "environment": environment_info(),
         "dataset": {"name": cfg.data.name, "n_samples": int(len(y)), "sha256": dataset_hash(X, y)},
         "conditions": {c: ground_truth(c) for c in cfg.conditions},
-        "execution": {"workers": workers, "blas_threads_limited_to_1": bool(workers > 1 or single_thread)},
+        "execution": {"workers": workers, "blas_threads_limited_to_1": bool(workers > 1 or single_thread),
+                      "keep_awake_requested": os.name == "nt"},
+        "confirmatory_freeze": freeze,
         "replicates": [],
     }
     rows: list[dict] = []
+    awake = _KeepAwake().__enter__()
     if workers > 1:
         from concurrent.futures import ProcessPoolExecutor
 
@@ -662,12 +822,13 @@ def run_controlled(cfg: ControlledConfig, run_dir: str | Path | None = None,
         pool.shutdown()
     elif single_thread:
         limiter.unregister()
+    awake.__exit__(None, None, None)
 
+    manifest["total_seconds"] = time.perf_counter() - t0
+    write_json(run_dir / "manifest.json", manifest)  # provenance first, even if summarize fails
     summary = summarize(cfg, rows)
     summary["total_seconds"] = time.perf_counter() - t0
-    manifest["total_seconds"] = summary["total_seconds"]
     write_json(run_dir / "summary.json", summary)
-    write_json(run_dir / "manifest.json", manifest)
     print(f"[controlled] wrote {run_dir} ({summary['n_replicates_ok']} ok, "
           f"{len(summary['failed_replicates'])} failed, {summary['total_seconds']:.0f}s)")
     return run_dir
@@ -681,9 +842,12 @@ def main(argv: list[str] | None = None) -> None:
                    help="parallel replicate processes (BLAS limited to 1 thread each)")
     p.add_argument("--single-thread", action="store_true",
                    help="limit BLAS to 1 thread in-process (numbers match --workers > 1)")
+    p.add_argument("--confirmatory", action="store_true",
+                   help="required for reserved base seeds; checks the protocol freeze record")
     args = p.parse_args(argv)
     run_controlled(load_controlled_config(args.config), args.run_dir,
-                   workers=args.workers, single_thread=args.single_thread)
+                   workers=args.workers, single_thread=args.single_thread,
+                   confirmatory=args.confirmatory)
 
 
 if __name__ == "__main__":

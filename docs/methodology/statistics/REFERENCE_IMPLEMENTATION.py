@@ -117,8 +117,11 @@ def stratified_tail_count_exact(f_flags, e_flags, f_strata, e_strata) -> tuple[f
         pc = stats.hypergeom.pmf(support, nf + ne, k, nf)
         pmf = np.convolve(pmf, pc)
     x = int(np.sum(f_flags))
-    p_under = float(min(1.0, pmf[: x + 1].sum()))
-    p_over = float(min(1.0, pmf[x:].sum()))
+    # Floor at the smallest positive float: the exact p-value is > 0 but can underflow for
+    # very large samples (QA-6). Unreachable at protocol sizes; never changes a verdict.
+    tiny = np.finfo(np.float64).tiny
+    p_under = float(min(1.0, max(tiny, pmf[: x + 1].sum())))
+    p_over = float(min(1.0, max(tiny, pmf[x:].sum())))
     return p_under, p_over
 
 
@@ -138,19 +141,19 @@ def minp_family_pvalues(obs: np.ndarray, null: np.ndarray) -> tuple[float, float
     b = null.shape[0]
     out = []
     for sign in (1.0, -1.0):                          # under: small S; over: large S
-        z = sign * null
-        zo = sign * obs
+        # All B+1 vectors (observed first) are exchangeable under H0. Each vector's
+        # marginal p-value is its rank among ALL B+1 values of that statistic (itself
+        # included), and the family p-value is the rank of the observed min-p among all
+        # B+1 min-p's. (Fix of an anti-conservative version that excluded the observed
+        # vector from the reference set; adversarial review F6.)
+        z = sign * np.vstack([obs[None, :], null])    # (B+1, m)
         srt = np.sort(z, axis=0)
-        tol = 1e-9 * np.maximum(1.0, np.abs(zo))
-        # p of the observed and of each permuted vector, against the B permuted values
-        p_obs = (1 + np.array([np.searchsorted(srt[:, j], zo[j] + tol[j], side="right")
-                               for j in range(len(zo))])) / (b + 1)
-        p_null = np.empty_like(z)
+        p_all = np.empty_like(z)
         for j in range(z.shape[1]):
-            p_null[:, j] = (1 + np.searchsorted(srt[:, j], z[:, j] + 1e-9 * np.maximum(1, np.abs(z[:, j])),
-                                                side="right")) / (b + 1)
-        m_obs, m_null = p_obs.min(), p_null.min(axis=1)
-        out.append((1 + int(np.sum(m_null <= m_obs + 1e-12))) / (b + 1))
+            tol = 1e-9 * np.maximum(1.0, np.abs(z[:, j]))
+            p_all[:, j] = np.searchsorted(srt[:, j], z[:, j] + tol, side="right") / (b + 1)
+        m_all = p_all.min(axis=1)
+        out.append(int(np.sum(m_all <= m_all[0] + 1e-12)) / (b + 1))
     return out[0], out[1]
 
 
@@ -201,6 +204,8 @@ def audit(forget_loss, eval_loss, cal_loss, forget_labels, eval_labels, *, seed,
     forget_labels, eval_labels: class labels, used for within-class permutation.
     seed: anything accepted by np.random.default_rng (record it in the run manifest).
     """
+    if isinstance(n_perm, bool) or not isinstance(n_perm, (int, np.integer)) or n_perm < 1:
+        raise ValueError("n_perm must be a positive integer")  # QA-7
     lf = np.asarray(forget_loss, dtype=np.float64)
     le = np.asarray(eval_loss, dtype=np.float64)
     lc = np.asarray(cal_loss, dtype=np.float64)

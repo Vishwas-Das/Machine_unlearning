@@ -70,3 +70,48 @@ Each cell is k / R.
 
 - **Covariate shift of the non-member pool** was examined by the Statistical Scientist (TEST_VALIDITY_REPORT): pixel noise σ = 2 gives about 0.50 false verdicts, and no test survives it. It is a documented limitation, not a confirmatory experiment.
 - **Outlier masking** (sacrificed forget samples): see TEST_VALIDITY_REPORT §4.
+
+---
+
+## ERRATUM (2026-11-04, after the adversarial review `docs/engineering_reports/ADVERSARIAL_REVIEW_M3.md`)
+
+The orchestrator's summary above was incomplete and in parts misleading. Corrections, recounted from `results.jsonl`:
+
+1. **"All 180 replicates completed; none failed"** is true at the replicate level only. Within replicates, **SCRUB diverged** (its divergence guard stopped training): 0/40 in E1, 0/30 in E2-5%, **30/30 in E2-20%** (mean test accuracy **0.173**), and **9/40 in E3** (mean test accuracy 0.854).
+   - Gradient ascent never tripped the guard but degraded badly at 20%: mean test accuracy **0.646**.
+   - The audit verdict on these broken models was mostly NONE. So a method could "pass" the audit by destroying the model.
+2. **§3 reported the method table for E1 only.** The statement "SCRUB costs about 1 pp" holds only at n_F = 108. SCRUB's hyperparameters were tuned at that forget-set size, and its number of ascent steps per max-pass grows with n_F (forget batch 8), which makes it unstable for larger forget sets.
+3. **At R = 40, the selected SCRUB drops test accuracy by about 1.17 pp**, which fails the sweep's own ≤ 1 pp admissibility bar. `neggrad_plus_e5` was inadmissible in the sweep (1.11 pp) and was added as a condition after the sweep. **It is post hoc.**
+4. **§4's description of the reference-calibrated family as "sharper" was selective.** It was more powerful on original and fine-tuning in E1, but less powerful on dup3_stress (33/40 vs 37/40).
+
+Corrective actions are recorded in DECISION_LOG D9.
+
+---
+
+## ADDENDUM v2 (2026-11-04): rerun with the Stage 8 code
+
+All five exploratory configs were rerun with the corrected code (utility gate, extreme-forget-loss flag, shared permutation stream F9, min-P fix F6). The seeds are unchanged and still exploratory. Output: `runs/m3_exploratory_v2/<run>/`. The v1 outputs in `runs/m3_exploratory/` are kept.
+
+- **Runtimes:** the E1 wall time (17,281 s) is not a meaningful runtime. The machine entered Modern Standby during the run (Windows Kernel-Power events 506/507). Later runs record CPU time next to wall time and ask Windows not to idle-sleep while running; see `controlled._KeepAwake`.
+- **Verdict counts** can differ by about one replicate from v1. Since F9, each replicate uses one permutation stream shared by all conditions, which changes the Monte-Carlo draws. For example, dup3_stress in E1 is now 36/40 (v1: 37/40).
+
+### Final audit outcome, with the utility gate overriding the verdict (k / R)
+
+| Run | Condition | FAILED_UTILITY | RESIDUAL | OVER | NONE | Diverged | Mean test accuracy |
+|---|---|---|---|---|---|---|---|
+| E1 (n_F = 108) | scrub | 2/40 | 1 | 0 | 37 | 0 | 0.963 |
+| E1 | gradient_ascent | 40/40 | 0 | 0 | 0 | 0 | 0.882 |
+| E2 5% | gradient_ascent | 15/30 | 0 | 0 | 15 | 0 | 0.950 |
+| E2 20% (n_F = 215) | scrub | **30/30** | 0 | 0 | 0 | 30 | 0.173 |
+| E2 20% | gradient_ascent | 30/30 | 0 | 0 | 0 | 0 | 0.646 |
+| E2 20% | neggrad_plus_e5 | 1/30 | 6 | 0 | 23 | 0 | 0.968 |
+| E3 weighted, stratified | scrub | **33/40** | 0 | 0 | 7 | 9 | 0.854 |
+| E3 weighted, stratified | neggrad_plus_e5 | 6/40 | 4 | 0 | 30 | 0 | 0.966 |
+| E3 weighted, stratified | gradient_ascent | 40/40 | 0 | 0 | 0 | 0 | 0.864 |
+
+**Observations:**
+- **The gate now catches every collapse the adversarial review identified (F1/F2):** 30/30 SCRUB divergences at 20%, and all 9 E3 divergences plus 24 more E3 SCRUB replicates whose utility dropped by more than 2 pp without tripping the divergence guard.
+- **Collapsed models are no longer reported as NONE.**
+- **Gradient ascent** is gated in every replicate except half of E2 5%, where the forget set is small enough that the damage stays within 2 pp.
+- **Other rows** (references, original, fine-tuning, NegGrad+ 2 epochs, dup3) are within about one replicate of v1. The null rates of the stratified family are unchanged in kind: reference_a ≤ 2/40 everywhere. The unstratified family under shift (E3) still gives about 25% false verdicts on the reference models (10–11/40).
+- **SCRUB's hyperparameters stay frozen** at the values tuned at n_F ≈ 108 (protocol A5). Retuning them after seeing these results would be post hoc. The confirmatory study will report SCRUB's failure at larger and class-weighted forget sets as a result.

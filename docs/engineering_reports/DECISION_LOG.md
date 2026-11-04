@@ -69,3 +69,23 @@ None of these changes the reported statistics.
 
 - **Reserved for confirmatory runs:** base seeds **1** and **2**, in addition to 0 (D1). Nobody may use them before the protocol is frozen.
 - **Stage 8 reviewers:** the adversarial reviewer uses 3500–3599 and QA uses 3600–3699.
+
+## D9 — 2026-11-04 — Stage 8 corrections (adversarial review + QA), before freeze
+
+Sources: `docs/engineering_reports/ADVERSARIAL_REVIEW_M3.md` (findings F1–F12) and `docs/engineering_reports/QA_REPORT.md` (bugs QA-1 to QA-10).
+
+| Finding | Action |
+|---|---|
+| F1/F2/F5: SCRUB and gradient-ascent collapses were invisible, and NONE verdicts appeared on broken models | **Pre-specified utility gate** (amendment A3). A derived model is `FAILED_UTILITY` if its divergence guard tripped, or its test or retain accuracy is > 2 pp below the replicate's original; this overrides the verdict. Divergence and gate rates are aggregated in the summary and the report. An **extreme-forget-loss flag** (diagnostic) is added. The exploratory write-up gets an erratum. |
+| F3: noise-level hyperparameter admissibility; `neggrad_plus_e5` post hoc | Hyperparameters are not re-tuned (that would be another forking path). The confirmatory configs keep the pre-registered defaults. `neggrad_plus_e5` stays as a **post-hoc** condition, labelled so. SCRUB's failure of its own admissibility bar is reported. SCRUB and GA stay in c2/c3; their expected collapse there is now an explicit, reported FAILED_UTILITY outcome, not a hidden one. |
+| F4: no confirmatory hypotheses or multiplicity plan | The frozen protocol lists five confirmatory claims (CH1–CH5) with Bonferroni-adjusted one-sided 99% Clopper–Pearson bounds. Method comparisons are **secondary**: paired McNemar tests and paired t-intervals, Holm across methods, labelled secondary. |
+| F6: min-P anti-conservative | Fixed in the reference implementation and the package (vectors ranked among all B+1). Simulation: P(p ≤ 0.05) is 0.002, 0.044 and 0.042 at B = 19, 39 and 99 (≤ α). It remains a diagnostic only. |
+| F7: RC family not in any protocol document | Written into the frozen protocol (amendment A1). The "sharper" claim is withdrawn: power is mixed across conditions. |
+| F8: misleading trade-off figure | Medians with IQR from per-replicate rows; gate failures appear in the labels. |
+| F9: identical models could get different verdicts | One permutation stream per replicate, shared by all conditions (`[split_seed, 7]`; RC `[split_seed, 13]`). |
+| F10–F12 | The protocol states the seed construction exactly; the validity criterion is described as "not shown to exceed 0.10"; the project name "Verifiable…" is clarified as "statistical audit evidence, not proof". |
+| QA-1 to QA-8, QA-10 | Fixed (validation, exact-tail floor, n_perm check, all-failed summary, dependencies declared). The xfail markers were removed, and the tests now pass. |
+| QA-9 | `configs/controlled/digits_mlp.yaml` (M2 full design, **never run**) moved from base_seed 0 to **4000**. New hash `37b27081…`, re-pinned in QA tests. |
+| Guard | `run_controlled` refuses base seeds 0–2 unless `--confirmatory` is given, and then requires `docs/methodology/statistics/PROTOCOL_FREEZE.json` whose protocol SHA-256 and config SHA-256 values match. |
+
+The exploratory runs were re-executed with the corrected code into `runs/m3_exploratory_v2/` (same exploratory seeds), to check the fixes; the original exploratory runs are kept.

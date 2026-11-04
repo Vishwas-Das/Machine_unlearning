@@ -2,6 +2,7 @@
 and parallel execution into the controlled runner."""
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -79,13 +80,18 @@ def test_parallel_matches_single_thread_serial(serial_run, tmp_path):
     par = run_controlled(controlled_config_from_dict(RAW), tmp_path / "p", workers=2)
     assert _strip(_rows(par)) == _strip(_rows(serial_run))
     m = json.loads((par / "manifest.json").read_text())
-    assert m["execution"] == {"workers": 2, "blas_threads_limited_to_1": True}
+    assert m["execution"] == {"workers": 2, "blas_threads_limited_to_1": True,
+                                 "keep_awake_requested": os.name == "nt"}
 
 
-def test_permutation_seed_differs_per_condition(serial_run):
+def test_permutation_stream_shared_within_replicate(serial_run):
+    """F9 (adversarial review): one permutation stream per replicate, so identical models
+    (original and unchanged_control) always receive identical verdicts and p-values."""
     rows = [r for r in _rows(serial_run) if r["replicate"] == 0]
-    seeds = {tuple(r["family_perm_seed"]) for r in rows}
-    assert len(seeds) == len(rows)
+    assert len({tuple(r["family_perm_seed"]) for r in rows}) == 1
+    by = {r["condition"]: r for r in _rows(serial_run) if r["replicate"] == 0}
+    assert by["original"]["family_p_under"] == by["unchanged_control"]["family_p_under"]
+    assert by["original"]["family_verdict"] == by["unchanged_control"]["family_verdict"]
 
 
 def test_legacy_protocol_has_no_family_fields(tmp_path):

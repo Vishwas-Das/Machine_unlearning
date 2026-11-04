@@ -5,7 +5,7 @@
 # finetune_k{1,5,20} (baseline; forgetting effectiveness unknown),
 # dup3_stress (forget set repeated 3x: membership-attack stress test, changed training distribution).
 name: controlled_digits_mlp
-base_seed: 0
+base_seed: 4000           # was 0 (never run); moved off the reserved confirmatory seed, DECISION_LOG D9
 replicates: 50
 output_dir: runs
 save_checkpoints: true

@@ -227,6 +227,7 @@ def _fake_gradient_module(monkeypatch, calls):
         return _copy(original), {"steps": 0}
 
     mod.fake_method = fake_method
+    mod.METHODS = {"fake_method": fake_method}
     monkeypatch.setitem(sys.modules, "unlearnbench.gradient_unlearning", mod)
     import unlearnbench
 

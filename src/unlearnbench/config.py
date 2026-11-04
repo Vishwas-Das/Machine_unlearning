@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -65,8 +66,8 @@ class DataConfig:
             raise ValueError("data.forget_fraction must be in (0, 1)")
         w = self.forget_class_weights
         if self.forget_mode == "weighted":
-            if not w or any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in w) \
-                    or sum(w) <= 0:
+            if not w or any(not isinstance(v, (int, float)) or isinstance(v, bool)
+                            or not math.isfinite(v) or v < 0 for v in w) or sum(w) <= 0:
                 raise ValueError("data.forget_class_weights (non-negative, not all zero) required "
                                  "for forget_mode='weighted'")
         elif w is not None:

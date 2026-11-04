@@ -1,0 +1,216 @@
+"""QA: validation of milestone-3 config fields and stability of existing config hashes."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from unlearnbench.config import load_config
+from unlearnbench.controlled import controlled_config_from_dict, load_controlled_config
+
+ROOT = Path(__file__).parents[1]
+
+BASE = {
+    "name": "qa", "base_seed": 3620, "replicates": 1, "bootstrap_samples": 100,
+    "data": {"name": "digits", "test_size": 0.2, "audit_size": 0.2, "forget_fraction": 0.1},
+    "model": {"kind": "mlp", "preprocessing": "constant", "input_scale": 16.0,
+              "params": {"hidden_layer_sizes": [8], "max_iter": 20}},
+    "unlearning": {"finetune_epochs": [1]},
+}
+M3 = {"protocol": "m3_holm_two_family_v1"}
+
+
+def _with(section, **kw):
+    raw = json.loads(json.dumps(BASE))
+    raw.setdefault(section, {}).update(kw)
+    return raw
+
+
+def _methods(*methods):
+    return _with("unlearning", methods=list(methods))
+
+
+# ---------------------------------------------------------------- accepted
+def test_valid_m3_config_accepted():
+    cfg = controlled_config_from_dict(_with("audit", **M3, n_permutations=99,
+                                            stratify_by_class=False, reference_calibrated_family=True))
+    assert cfg.audit.n_permutations == 99 and cfg.audit.stratify_by_class is False
+
+
+def test_explicit_defaults_do_not_change_hash():
+    a = controlled_config_from_dict(BASE)
+    b = controlled_config_from_dict(_with("audit", protocol="legacy", n_permutations=9999,
+                                          stratify_by_class=True, reference_calibrated_family=False))
+    assert a.hash() == b.hash()
+
+
+def test_each_new_field_changes_hash_when_set():
+    hashes = {controlled_config_from_dict(BASE).hash()}
+    for raw in (_with("audit", **M3), _with("audit", n_permutations=999),
+                _with("audit", stratify_by_class=False),
+                _with("audit", **M3, reference_calibrated_family=True),
+                _methods({"name": "ng", "function": "neggrad_plus"}),
+                _with("data", forget_mode="weighted", forget_class_weights=[1] * 10)):
+        hashes.add(controlled_config_from_dict(raw).hash())
+    assert len(hashes) == 7
+
+
+# ---------------------------------------------------------------- rejected (current behaviour)
+@pytest.mark.parametrize("audit", [
+    {"protocol": "m3"}, {"protocol": ""}, {"protocol": None}, {"protocol": "M3_HOLM_TWO_FAMILY_V1"},
+    {"n_permutations": 98}, {"n_permutations": 0}, {"n_permutations": -1},
+    {"n_permutations": 99.0}, {"n_permutations": True}, {"n_permutations": "999"},
+    {"reference_calibrated_family": True},  # requires the m3 protocol
+    {"alpha": 0}, {"alpha": 1}, {"sample_fpr": 1.5}, {"unknown_key": 1},
+])
+def test_bad_audit_values_rejected(audit):
+    with pytest.raises((ValueError, TypeError)):
+        controlled_config_from_dict(_with("audit", **audit))
+
+
+@pytest.mark.parametrize("methods", [
+    [{"name": "a-b", "function": "neggrad_plus"}],
+    [{"name": "", "function": "neggrad_plus"}],
+    [{"name": 3, "function": "neggrad_plus"}],
+    [{"name": "dup2", "function": "neggrad_plus"}],
+    [{"name": "x_stress", "function": "neggrad_plus"}],
+    [{"name": "reference_b", "function": "neggrad_plus"}],
+    [{"name": "a", "function": 3}],
+    [{"name": "a", "function": "gradient_unlearning.scrub"}],
+    [{"name": "a"}],
+    ["neggrad_plus"],
+])
+def test_bad_methods_rejected(methods):
+    with pytest.raises(ValueError):
+        controlled_config_from_dict(_methods(*methods))
+
+
+@pytest.mark.parametrize("data", [
+    {"forget_mode": "weighted"},
+    {"forget_mode": "weighted", "forget_class_weights": [0] * 10},
+    {"forget_mode": "weighted", "forget_class_weights": [-1] + [1] * 9},
+    {"forget_class_weights": [1] * 10},  # random mode
+    {"forget_mode": "class", "forget_class": 3},  # not supported by the controlled runner
+])
+def test_bad_weighted_data_rejected(data):
+    with pytest.raises(ValueError):
+        controlled_config_from_dict(_with("data", **data))
+
+
+# ---------------------------------------------------------------- bugs
+@pytest.mark.parametrize("audit", [
+    {"stratify_by_class": "no"}, {"stratify_by_class": None}, {"stratify_by_class": 0},
+    {**M3, "reference_calibrated_family": "false"},
+])
+def test_audit_flags_must_be_bool(audit):
+    with pytest.raises(ValueError):
+        controlled_config_from_dict(_with("audit", **audit))
+
+
+@pytest.mark.parametrize("method", [
+    {"name": "x", "function": "does_not_exist"},
+    {"name": "x", "function": "Pipeline"},       # a class imported into gradient_unlearning
+    {"name": "x", "function": "index_hash"},     # a helper imported into gradient_unlearning
+    {"name": "x", "function": "neggrad_plus", "params": {"no_such_param": 1}},
+    {"name": "x", "function": "neggrad_plus", "params": {"retain_idx": [1]}},
+])
+def test_method_function_and_params_validated(method):
+    with pytest.raises(ValueError):
+        controlled_config_from_dict(_methods(method))
+
+
+@pytest.mark.parametrize("patch", [{"bootstrap_samples": 0}, {"bootstrap_samples": -5},
+                                   {"save_checkpoints": "no"}])
+def test_top_level_runner_fields_validated(patch):
+    with pytest.raises(ValueError):
+        controlled_config_from_dict({**BASE, **patch})
+
+
+# ---------------------------------------------------------------- hash pins
+M1_HASHES = {
+    "configs/digits_logreg_class.yaml": "1ee7e068c54b2148a3469f792e4550f7efbe77df8ddf1c6ff5f68839ce3d6343",
+    "configs/digits_mlp_random.yaml": "777fa84bf7a8355ac52c32031497365ed60129ca2e03f6a050232458913ae83f",
+}
+CONTROLLED_HASHES = {  # recorded 2026-11-04; pilot/e* cross-checked against stored run manifests
+    "configs/controlled/digits_mlp.yaml": "37b2708129cdda46630185689e1f5e1a191bc31a0b40df06e890beed6842b2ae",  # re-pinned after QA-9 fix (D9)
+    "configs/controlled/digits_mlp_pilot.yaml": "1a33c505ff03d2b98249ae11536f9187ca7f40ffca54536b67d8523a240f055a",
+    "configs/m3/confirmatory/c1_main.yaml": "6d2456c2942d5853d8387713a05c9d5936233c9ca2cc54da71d43d72c8e2a65c",
+    "configs/m3/confirmatory/c2_forget20.yaml": "128a1674be924137859c163047943bcb08af792a16d1afda1eedfea103af38f7",
+    "configs/m3/confirmatory/c3_weighted_strat.yaml": "b121f823c705e2212efe29dcdf24ffec1fe61426f5a5722a5bc75ab4c68b85eb",
+    "configs/m3/confirmatory/c3_weighted_unstrat.yaml": "cf004aa5b8297e1dd9e1177ed95984fb612596889de9c594d49cf6cff3ffe211",
+    "configs/m3/exploratory/e1_main.yaml": "587fdae856670be13827be49c28c20d75dbbc47cd8d4b83fc7e675ab11afd231",
+    "configs/m3/exploratory/e2_forget20.yaml": "f580e5e1a04df1b23f0e62e8ba15c5bba1615ce0492a76ecb640bfeddd0482fb",
+    "configs/m3/exploratory/e2_forget5.yaml": "62785ecc281e8fb662d3d720ed54d92844e92597d6b79d548886cdbe1288609e",
+    "configs/m3/exploratory/e3_weighted_strat.yaml": "9fd3e81b6bd853586ebad670bbdf4728a5e5285fa582fb7c0af3fc1a0483d617",
+    "configs/m3/exploratory/e3_weighted_unstrat.yaml": "2f952c6dcb42c635906d19ce1b7bb416e8e666549d771e697d431b27709b3627",
+}
+MANIFESTS = {
+    "configs/controlled/digits_mlp_pilot.yaml": ["runs/pilot_a", "runs/pilot_b", "runs/pilot_regression_m3"],
+    "configs/m3/exploratory/e1_main.yaml": ["runs/m3_exploratory/e1_main"],
+    "configs/m3/exploratory/e2_forget20.yaml": ["runs/m3_exploratory/e2_forget20"],
+    "configs/m3/exploratory/e2_forget5.yaml": ["runs/m3_exploratory/e2_forget5"],
+    "configs/m3/exploratory/e3_weighted_strat.yaml": ["runs/m3_exploratory/e3_weighted_strat"],
+    "configs/m3/exploratory/e3_weighted_unstrat.yaml": ["runs/m3_exploratory/e3_weighted_unstrat"],
+}
+
+
+def test_every_config_file_is_pinned():
+    found = {p.relative_to(ROOT).as_posix() for p in (ROOT / "configs").rglob("*.yaml")}
+    assert found == set(M1_HASHES) | set(CONTROLLED_HASHES)
+
+
+@pytest.mark.parametrize("path", sorted(M1_HASHES))
+def test_m1_config_hash(path):
+    assert load_config(ROOT / path).hash() == M1_HASHES[path]
+
+
+@pytest.mark.parametrize("path", sorted(CONTROLLED_HASHES))
+def test_controlled_config_hash(path):
+    assert load_controlled_config(ROOT / path).hash() == CONTROLLED_HASHES[path]
+
+
+@pytest.mark.parametrize("path", sorted(MANIFESTS))
+def test_config_hash_matches_stored_run_manifest(path):
+    h = load_controlled_config(ROOT / path).hash()
+    checked = 0
+    for run in MANIFESTS[path]:
+        m = ROOT / run / "manifest.json"
+        if m.exists():
+            assert json.loads(m.read_text(encoding="utf-8"))["config_sha256"] == h
+            checked += 1
+    if not checked:
+        pytest.skip("no stored run")
+
+
+def test_m2_config_files_unchanged_since_baseline_inventory():
+    inv = ROOT / "docs" / "engineering_reports" / "baseline_inventory_2026-11-03.json"
+    if not inv.exists():
+        pytest.skip("inventory missing")
+    sha = json.loads(inv.read_text(encoding="utf-8"))["sha256"]
+    # Deliberate, logged changes since the baseline (DECISION_LOG D9: QA-9 reserved-seed fix).
+    changed_on_purpose = {"configs/controlled/digits_mlp.yaml"}
+    for rel, h in sha.items():
+        if rel.startswith("configs/") and rel not in changed_on_purpose:
+            assert hashlib.sha256((ROOT / rel).read_bytes()).hexdigest() == h, rel
+
+
+def test_reserved_seed_collision_is_real():
+    """Why QA-9 matters: replicate seeds depend only on base_seed and are prefix-stable, so a
+    50-replicate run at base_seed 0 reproduces the first 50 confirmatory c1 replicates exactly."""
+    from unlearnbench.controlled import replicate_seeds
+
+    m2 = load_controlled_config(ROOT / "configs/controlled/digits_mlp.yaml")
+    c1 = load_controlled_config(ROOT / "configs/m3/confirmatory/c1_main.yaml")
+    if m2.base_seed != c1.base_seed:
+        pytest.skip("no collision any more")
+    # prefix stability, shown on a QA seed (reserved seeds are not evaluated here)
+    assert replicate_seeds(3640, m2.replicates) == replicate_seeds(3640, c1.replicates)[:m2.replicates]
+
+
+def test_confirmatory_configs_use_reserved_seed_range_only():
+    """Only confirmatory configs may use base_seed 0..2 (DECISION_LOG D1/D8)."""
+    for path in CONTROLLED_HASHES:
+        cfg = load_controlled_config(ROOT / path)
+        if cfg.base_seed in (0, 1, 2):
+            assert "/confirmatory/" in path, path

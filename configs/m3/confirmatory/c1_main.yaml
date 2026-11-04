@@ -1,0 +1,53 @@
+# M3 CONFIRMATORY experiment. DO NOT RUN before the protocol is frozen (DECISION_LOG).
+# Statistical protocol: docs/methodology/statistics/STATISTICAL_PROTOCOL.md (frozen by SHA-256).
+# Unlearning hyperparameters: frozen defaults in docs/methodology/UNLEARNING_METHODS.md.
+# Primary: forget 10% of train (n_F = 108).
+output_dir: runs
+save_checkpoints: false
+bootstrap_samples: 2000
+data:
+  name: digits
+  test_size: 0.2
+  audit_size: 0.2
+  audit_cal_fraction: 0.5
+  forget_mode: random
+  forget_fraction: 0.1
+model:
+  kind: mlp
+  preprocessing: constant
+  input_scale: 16.0
+  params:
+    hidden_layer_sizes:
+    - 64
+    max_iter: 300
+    alpha: 0.0001
+unlearning:
+  finetune_epochs:
+  - 1
+  - 5
+  - 20
+  duplicate_factor: 3
+  methods:
+  - name: neggrad_plus
+    function: neggrad_plus
+    params: {}
+  - name: neggrad_plus_e5
+    function: neggrad_plus
+    params:
+      epochs: 5
+  - name: scrub
+    function: scrub
+    params: {}
+  - name: gradient_ascent
+    function: gradient_ascent
+    params: {}
+audit:
+  alpha: 0.05
+  sample_fpr: 0.1
+  protocol: m3_holm_two_family_v1
+  n_permutations: 9999
+  stratify_by_class: true
+  reference_calibrated_family: true
+name: m3c_c1_main
+base_seed: 0
+replicates: 300

@@ -134,8 +134,8 @@ def make_splits(y: np.ndarray, cfg: DataConfig, seed: int) -> Splits:
     elif cfg.forget_mode == "weighted":
         n_forget = int(round(cfg.forget_fraction * len(train)))
         w = np.asarray(cfg.forget_class_weights, dtype=np.float64)
-        if len(w) <= int(y.max()):
-            raise ValueError("forget_class_weights must have one weight per label")
+        if len(w) != int(y.max()) + 1:
+            raise ValueError("forget_class_weights must have exactly one weight per label")
         p = w[y[train]]
         if np.count_nonzero(p) < n_forget or not 0 < n_forget < len(train):
             raise ValueError("forget_class_weights leave too few eligible training samples")

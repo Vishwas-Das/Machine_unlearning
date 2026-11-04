@@ -11,7 +11,7 @@ Last updated: 2026-11-04.
 | 5. Unlearning methods | **done** | ML Engineering Scientist + orchestrator | NegGrad+, gradient ascent (diagnostic), SCRUB; merged `c981bdf`; config-driven registry. |
 | 6. Controlled experiments | **done** | orchestrator | `configs/m3/exploratory/*.yaml`; `report.py`. |
 | 7. Exploratory validation | **done** | orchestrator | `docs/experiments/M3_EXPLORATORY_RESULTS.md`; amendment D7.3. |
-| 8. Adversarial review and corrections | in progress | Adversarial Reviewer, QA Engineer | Disjoint write scopes. |
+| 8. Adversarial review and corrections | **done** | Adversarial Reviewer, QA Engineer + orchestrator | `ADVERSARIAL_REVIEW_M3.md`, `QA_REPORT.md`; corrections D9; erratum and v2 addendum in `M3_EXPLORATORY_RESULTS.md`. |
 | 9. Freeze and confirmatory run | pending | orchestrator | base_seed 0; replicate count from power analysis. |
 | 10. Research contribution assessment | pending | Research Scientist + orchestrator | — |
 | 11. Docs, demo, final report | pending | orchestrator | — |
@@ -47,3 +47,18 @@ Last updated: 2026-11-04.
   - Black-box audit power is moderate at n_F = 108 (about 0.5 on the original model).
   - Gradient-ascent-style global degradation is invisible to the verdicts and is caught only by utility metrics.
   - Shift of the non-member pool within a class is not controlled by any test.
+
+### Stage 8 — 2026-11-04
+
+- **Reviews:**
+  - Adversarial review: 9 findings, F1–F9. F1/F2 (SCRUB and gradient-ascent collapses that the verdict could not see) were a reporting error by the orchestrator. They are corrected by an erratum, a utility gate (FAILED_UTILITY) and divergence aggregation.
+  - QA report: 9 findings, all fixed or documented.
+- **Code:**
+  - utility gate and extreme-forget-loss flag;
+  - one shared permutation stream per replicate (F9) and the min-P fix (F6);
+  - reserved-seed and freeze guard (`--confirmatory`);
+  - `confirmatory_analysis.py` (pre-registered claims CH1–CH5, secondary S1–S5);
+  - CPU time recorded next to wall time, and a keep-awake request during runs.
+- **Protocol:** `STATISTICAL_PROTOCOL.md` is final: draft verbatim plus amendments A1–A7.
+- **Exploratory v2 rerun:** `runs/m3_exploratory_v2`. The gate flags 30/30 SCRUB collapses at n_F = 215, 33/40 SCRUB replicates in E3, and all gradient-ascent replicates except half of E2 5%.
+- **Risk found:** the machine enters Modern Standby during long runs. One E1 run took 17,281 s of wall time, so wall-clock runtimes from that period are invalid. Mitigated by recording CPU time and requesting keep-awake.
