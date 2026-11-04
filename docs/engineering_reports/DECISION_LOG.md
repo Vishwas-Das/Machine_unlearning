@@ -89,3 +89,19 @@ Sources: `docs/engineering_reports/ADVERSARIAL_REVIEW_M3.md` (findings F1–F12)
 | Guard | `run_controlled` refuses base seeds 0–2 unless `--confirmatory` is given, and then requires `docs/methodology/statistics/PROTOCOL_FREEZE.json` whose protocol SHA-256 and config SHA-256 values match. |
 
 The exploratory runs were re-executed with the corrected code into `runs/m3_exploratory_v2/` (same exploratory seeds), to check the fixes; the original exploratory runs are kept.
+
+## D10 — 2026-11-04 — Protocol freeze (Stage 9), before any confirmatory run
+
+- **Record:** `docs/methodology/statistics/PROTOCOL_FREEZE.json`, created at commit `90a679e`; the code, configs and methodology docs were clean at that point.
+- **Hashes recorded:** all SHA-256, with CRLF normalised to LF:
+  - `STATISTICAL_PROTOCOL.md` (`352bf92f…`);
+  - `REFERENCE_IMPLEMENTATION.py`;
+  - `confirmatory_analysis.py` (`c678cc5d…`);
+  - `UNLEARNING_METHODS.md`;
+  - the package code hash (`ed71f144…`);
+  - the four confirmatory config hashes: c1_main `6d2456c2…`, c2_forget20 `128a1674…`, c3_weighted_strat `b121f823…`, c3_weighted_unstrat `cf004aa5…`.
+- **Runner enforcement:** the runner refuses base seeds 0, 1 and 2 unless `--confirmatory` is passed and both the protocol hash and the config hash match this record.
+- **After the freeze:** none of the listed files may change. Any change to the hypotheses, tests, family, α, gate, claims or analysis script needs a new protocol version and new reserved seeds. Changes made anyway are reported as deviations.
+- **Order of work:** confirmatory runs and analysis only, in this order: c1_main, c2_forget20, c3_weighted_strat, c3_weighted_unstrat. Then `python -m unlearnbench.confirmatory_analysis --runs-root runs/m3_confirmatory`.
+- **Reporting:** every run is reported, whatever its outcome. A failed or aborted run is rerun only with the same config and seeds, and the abort is recorded.
+- **Exploratory evidence:** no exploratory result was looked at after the v2 rerun to choose any primary test. The primary family is the one pre-specified in Part I of the protocol, unchanged since the draft.
