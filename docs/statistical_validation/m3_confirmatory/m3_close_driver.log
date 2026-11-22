@@ -1,0 +1,19 @@
+[m3_close] frozen code_sha256 = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823
+[m3_close] c1_main: code hash BEFORE = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c1_main: running v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\.venv\Scripts\python.exe -m unlearnbench.controlled --config configs/m3/confirmatory/c1_main.yaml --run-dir v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\runs\m3_confirmatory_rerun\c1_main --workers 6 --confirmatory
+[m3_close] c1_main: exit=0; code hash AFTER = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c1_main: manifest code_sha256 match=True; freeze recorded=True; replicates=300 ok=300; rows=3600; distinct replicates=300
+[m3_close] c1 reproducibility check: 1068 interrupted rows compared; 0 differ
+[m3_close] c2_forget20: code hash BEFORE = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c2_forget20: running v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\.venv\Scripts\python.exe -m unlearnbench.controlled --config configs/m3/confirmatory/c2_forget20.yaml --run-dir v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\runs\m3_confirmatory_rerun\c2_forget20 --workers 6 --confirmatory
+[m3_close] c2_forget20: exit=0; code hash AFTER = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c2_forget20: manifest code_sha256 match=True; freeze recorded=True; replicates=300 ok=300; rows=3600; distinct replicates=300
+[m3_close] c3_weighted_strat: code hash BEFORE = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c3_weighted_strat: running v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\.venv\Scripts\python.exe -m unlearnbench.controlled --config configs/m3/confirmatory/c3_weighted_strat.yaml --run-dir v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\runs\m3_confirmatory_rerun\c3_weighted_strat --workers 6 --confirmatory
+[m3_close] c3_weighted_strat: exit=0; code hash AFTER = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c3_weighted_strat: manifest code_sha256 match=True; freeze recorded=True; replicates=300 ok=300; rows=3600; distinct replicates=300
+[m3_close] c3_weighted_unstrat: code hash BEFORE = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c3_weighted_unstrat: running v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\.venv\Scripts\python.exe -m unlearnbench.controlled --config configs/m3/confirmatory/c3_weighted_unstrat.yaml --run-dir v:\PROJECTS\Projects_5th_sem\AIML_PROJECT\runs\m3_confirmatory_rerun\c3_weighted_unstrat --workers 6 --confirmatory
+[m3_close] c3_weighted_unstrat: exit=0; code hash AFTER = ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823 match=True
+[m3_close] c3_weighted_unstrat: manifest code_sha256 match=True; freeze recorded=True; replicates=300 ok=300; rows=3600; distinct replicates=300
+[m3_close] all four confirmatory runs completed and passed the checks
