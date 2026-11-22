@@ -1,13 +1,20 @@
-# unlearnbench — machine-unlearning research workbench (milestone 1)
+# unlearnbench — a statistical auditor for machine unlearning
 
-A small, deterministic Python workbench for experiments that compare an
-**original** model (trained on the full training split) with a **reference**
-model (retrained from scratch on the training split minus a designated
-**forget set**). It is groundwork for research on verifying machine unlearning.
-The research question has not been finalised, and **no unlearning or auditing
-method is implemented yet** (see [What is and is not implemented](#what-is-and-is-not-implemented)).
+A small, deterministic Python workbench for studying whether a model has forgotten
+a designated **forget set**. It does three things:
 
-Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Status and limitations: [docs/ENGINEERING_REPORT.md](docs/ENGINEERING_REPORT.md)
+- **Builds models with known ground truth:**
+  - an **original** model trained with the forget set;
+  - **reference** models retrained without it;
+  - models produced by **unlearning methods**: fine-tuning, NegGrad+, SCRUB, gradient ascent.
+- **Audits each model** with a pre-registered, class-stratified permutation-test family. The family detects both residual membership (under-forgetting) and forget-specific over-forgetting, with Holm control within each direction.
+- **Measures the audit's own operating characteristics** (false-alarm rate and power) over many replicates.
+
+**What it is not:** a verdict of "no evidence of difference" is **not** a certificate of forgetting. No method here has a formal unlearning guarantee. See [docs/limitations/LIMITATIONS.md](docs/limitations/LIMITATIONS.md).
+
+**Docs:**
+- Milestone 1 design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); engineering report: [docs/ENGINEERING_REPORT.md](docs/ENGINEERING_REPORT.md).
+- M3 auditor: [architecture](docs/architecture/ARCHITECTURE_M3.md), [statistical protocol (frozen)](docs/methodology/statistics/STATISTICAL_PROTOCOL.md), [unlearning methods](docs/methodology/UNLEARNING_METHODS.md), [demonstration](docs/demonstration/DEMO.md), [progress](docs/engineering_reports/PROGRESS.md), [decision log](docs/engineering_reports/DECISION_LOG.md).
 
 ## Setup
 
@@ -154,9 +161,28 @@ support no general conclusion.
 Macro-F1 is averaged over the labels present in the evaluated subset's true
 labels, so both models are always averaged over the same label set.
 
+## Unlearning audit (milestone 3)
+
+The quickest way in is the [demonstration](docs/demonstration/DEMO.md):
+
+```bash
+python -m unlearnbench.controlled --config configs/demo/demo_small.yaml --run-dir runs/demo --workers 4
+python -m unlearnbench.report --run-dir runs/demo     # writes runs/demo/report/report.md and figures
+```
+
+**Configs:**
+- `configs/m3/exploratory/`: exploratory runs (base seeds 3100–3400).
+- `configs/m3/confirmatory/`: the pre-registered confirmatory study.
+  - Base seeds 0–2 are reserved for it.
+  - The runner refuses them unless you pass `--confirmatory` and the hashes match [PROTOCOL_FREEZE.json](docs/methodology/statistics/PROTOCOL_FREEZE.json).
+
+**Results:**
+- [exploratory](docs/experiments/M3_EXPLORATORY_RESULTS.md) (with erratum);
+- confirmatory: `docs/experiments/M3_CONFIRMATORY_RESULTS.md`.
+
 ## What is and is not implemented
 
-Implemented:
+Implemented (milestone 1):
 - Deterministic stratified train/test split.
 - Random-subset and whole-class forget sets.
 - Original and reference model training with per-model preprocessing.
@@ -166,13 +192,19 @@ Implemented:
 - Mean/std across seeds.
 - Run logging and tests.
 
-Not implemented (planned, pending the research specification):
-- Unlearning algorithms.
-- Membership-inference or other auditing methods.
-- Statistical hypothesis tests.
-- Multiple split seeds per run.
-- A PyTorch backend.
-- Larger datasets.
+Implemented (milestones 2–3):
+- **Controlled replicates:** many split seeds per run, with known-ground-truth conditions (`unlearnbench.controlled`). Class-weighted forget sets are supported.
+- **Unlearning methods:** fine-tuning on retain; NegGrad+; SCRUB; gradient ascent (a diagnostic). They use a NumPy backprop for the sklearn MLP (`gradient_unlearning`, `mlp_numpy`).
+- **Audit:**
+  - the M3 family: stratified permutation tests T1–T3, two one-sided Holm families, a reference-calibrated secondary family (`audit_family`);
+  - a utility gate and an extreme-forget-loss diagnostic;
+  - Wilson and Clopper–Pearson rate intervals; t-intervals for means.
+- **Execution and analysis:** parallel replicates, bit-identical to serial runs; a reserved-seed and protocol-freeze guard; a pre-registered confirmatory analysis (`confirmatory_analysis`); a report with figures (`report`).
+
+Not implemented:
+- A PyTorch backend, larger models, or datasets other than the bundled sklearn ones.
+- Certified or differentially private unlearning.
+- Any formal guarantee of forgetting.
 
 ## Security note
 
@@ -183,9 +215,13 @@ accidental edits, not a deliberately crafted file.
 ## Layout
 
 ```
-configs/            example experiment configs
-src/unlearnbench/   config, data, models, checkpoint, metrics, runlog, train (CLI), evaluate (CLI)
+configs/            M1 example configs; controlled/ (M2); m3/exploratory, m3/confirmatory; demo/
+src/unlearnbench/   M1: config, data, models, checkpoint, metrics, runlog, train, evaluate
+                    M2-3: controlled, audit, audit_family, gradient_unlearning, mlp_numpy,
+                          report, confirmatory_analysis
 tests/              pytest suite
-runs/               experiment outputs
-docs/               architecture and engineering report
+runs/               experiment outputs (gitignored; never overwritten)
+docs/               architecture/, methodology/, literature_review/, statistical_validation/,
+                    experiments/, engineering_reports/, novelty_analysis/, limitations/,
+                    demonstration/
 ```

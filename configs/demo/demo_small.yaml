@@ -1,0 +1,48 @@
+# DEMONSTRATION config: small, fast, NOT evidence (base_seed 5000, demo range, DECISION_LOG D11).
+# Same model, methods and audit protocol as the confirmatory study, with 3 replicates and
+# B = 999 permutations, so it finishes in a few minutes on a laptop.
+name: demo_small
+base_seed: 5000
+replicates: 3
+output_dir: runs
+save_checkpoints: false
+bootstrap_samples: 200
+data:
+  name: digits
+  test_size: 0.2
+  audit_size: 0.2
+  audit_cal_fraction: 0.5
+  forget_mode: random
+  forget_fraction: 0.1
+model:
+  kind: mlp
+  preprocessing: constant
+  input_scale: 16.0
+  params:
+    hidden_layer_sizes:
+    - 64
+    max_iter: 300
+    alpha: 0.0001
+unlearning:
+  finetune_epochs:
+  - 1
+  - 5
+  - 20
+  duplicate_factor: 3
+  methods:
+  - name: neggrad_plus
+    function: neggrad_plus
+    params: {}
+  - name: scrub
+    function: scrub
+    params: {}
+  - name: gradient_ascent
+    function: gradient_ascent
+    params: {}
+audit:
+  alpha: 0.05
+  sample_fpr: 0.1
+  protocol: m3_holm_two_family_v1
+  n_permutations: 999
+  stratify_by_class: true
+  reference_calibrated_family: true

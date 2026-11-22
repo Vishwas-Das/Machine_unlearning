@@ -145,6 +145,11 @@ CONTROLLED_HASHES = {  # recorded 2026-11-04; pilot/e* cross-checked against sto
     "configs/m3/exploratory/e3_weighted_strat.yaml": "9fd3e81b6bd853586ebad670bbdf4728a5e5285fa582fb7c0af3fc1a0483d617",
     "configs/m3/exploratory/e3_weighted_unstrat.yaml": "2f952c6dcb42c635906d19ce1b7bb416e8e666549d771e697d431b27709b3627",
 }
+# Demonstration configs (DECISION_LOG D11; seeds 5000-5099; never evidence). Pinned separately
+# so the confirmatory/exploratory pins above stay byte-identical (D12, recorded 2026-11-23).
+DEMO_HASHES = {
+    "configs/demo/demo_small.yaml": "4018300019c6d25017c8b58d9980e8b9fb68884fb403af213c5d559a25931cfb",
+}
 MANIFESTS = {
     "configs/controlled/digits_mlp_pilot.yaml": ["runs/pilot_a", "runs/pilot_b", "runs/pilot_regression_m3"],
     "configs/m3/exploratory/e1_main.yaml": ["runs/m3_exploratory/e1_main"],
@@ -157,7 +162,14 @@ MANIFESTS = {
 
 def test_every_config_file_is_pinned():
     found = {p.relative_to(ROOT).as_posix() for p in (ROOT / "configs").rglob("*.yaml")}
-    assert found == set(M1_HASHES) | set(CONTROLLED_HASHES)
+    assert found == set(M1_HASHES) | set(CONTROLLED_HASHES) | set(DEMO_HASHES)
+
+
+@pytest.mark.parametrize("path", sorted(DEMO_HASHES))
+def test_demo_config_hash_and_seed_range(path):
+    cfg = load_controlled_config(ROOT / path)
+    assert cfg.hash() == DEMO_HASHES[path]
+    assert 5000 <= cfg.base_seed <= 5099  # D11 demonstration range
 
 
 @pytest.mark.parametrize("path", sorted(M1_HASHES))

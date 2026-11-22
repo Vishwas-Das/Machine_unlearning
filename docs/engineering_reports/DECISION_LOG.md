@@ -105,3 +105,8 @@ The exploratory runs were re-executed with the corrected code into `runs/m3_expl
 - **Order of work:** confirmatory runs and analysis only, in this order: c1_main, c2_forget20, c3_weighted_strat, c3_weighted_unstrat. Then `python -m unlearnbench.confirmatory_analysis --runs-root runs/m3_confirmatory`.
 - **Reporting:** every run is reported, whatever its outcome. A failed or aborted run is rerun only with the same config and seeds, and the abort is recorded.
 - **Exploratory evidence:** no exploratory result was looked at after the v2 rerun to choose any primary test. The primary family is the one pre-specified in Part I of the protocol, unchanged since the draft.
+
+## D11 — 2026-11-04 — Demonstration seed range
+
+- **Seeds:** base seeds 5000–5099 are reserved for demonstrations (`configs/demo/`). Demo output is never evidence, and it is never pooled with exploratory or confirmatory runs.
+- **Demo config:** `configs/demo/demo_small.yaml`, base seed 5000. It has the confirmatory model, methods and audit protocol, but R = 3 and B = 999.
