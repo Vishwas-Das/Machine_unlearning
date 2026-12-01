@@ -1,0 +1,20 @@
+# Class forgetting: every training sample of digit 3 is in the forget set.
+# The reference model never sees class 3, so it assigns it probability 0.
+# Logistic regression with lbfgs is convex and deterministic, so model seeds
+# give identical models here (std = 0); multiple seeds are kept for interface parity.
+name: digits_logreg_class
+split_seed: 0
+model_seeds: [0, 1, 2]
+output_dir: runs
+
+data:
+  name: digits
+  test_size: 0.25
+  forget_mode: class
+  forget_class: 3
+
+model:
+  kind: logreg
+  params:
+    C: 1.0
+    max_iter: 2000

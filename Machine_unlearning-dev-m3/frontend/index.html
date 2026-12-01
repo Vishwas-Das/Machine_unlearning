@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meridian Corp — AI Compliance &amp; Right-to-be-Forgotten Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark meridian-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26">
+            <rect x="3" y="3" width="22" height="22" rx="6" fill="none" stroke="#2563eb" stroke-width="2" />
+            <path d="M7.5 19.5V8.5L14 15L20.5 8.5V19.5" fill="none" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="14" cy="7.5" r="2" fill="#7c3aed" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Meridian Corp <span class="brand-pill">AI Compliance &amp; RTBF Portal</span></div>
+          <div class="brand-sub">Automated Check &amp; Expense-Voucher Routing · Classical Neural Network vs. NVIDIA CUDA-Q (`cudaq`)</div>
+        </div>
+      </div>
+
+      <!-- Primary Workspace Switcher -->
+      <nav class="workspace-tabs" role="tablist" aria-label="Portal workspaces">
+        <button class="ws-tab active" data-workspace="story" role="tab" aria-selected="true">
+          🏛 Compliance Story (4 Acts)
+        </button>
+        <button class="ws-tab" data-workspace="analytics" role="tab" aria-selected="false">
+          📊 Technical Benchmarks
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span id="story-backend-badge" class="status-pill">Connecting…</span>
+        <button id="btn-global-reset" class="btn btn-secondary btn-sm" title="Reset models to clean pre-incident baseline">↻ Reset Baseline</button>
+      </div>
+    </div>
+
+    <!-- Secondary sub-nav shown inside Technical Benchmarks -->
+    <div id="analytics-subnav" class="subnav" hidden>
+      <div class="subnav-inner">
+        <span class="subnav-label">Technical Benchmarks:</span>
+        <div class="nav-tabs" role="tablist" aria-label="Benchmark views">
+          <button class="nav-tab active" data-page="overview" role="tab" aria-selected="true">Overview</button>
+          <button class="nav-tab" data-page="graphs" role="tab" aria-selected="false">Graphing Studio</button>
+          <button class="nav-tab" data-page="explorer" role="tab" aria-selected="false">Data Explorer</button>
+          <button class="nav-tab" data-page="protocol" role="tab" aria-selected="false">Protocol &amp; Circuits</button>
+        </div>
+        <span id="data-status-badge" class="badge badge-neutral" style="margin-left:auto;">Loading runs…</span>
+        <button id="btn-refresh" class="btn btn-secondary btn-sm">↻ Refresh Runs</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ====================================================================== -->
+    <!-- WORKSPACE 1: MERIDIAN CORP 4-ACT COMPLIANCE STORY (PRIMARY VIEW)       -->
+    <!-- ====================================================================== -->
+    <section id="workspace-story" class="workspace active">
+      <!-- Offline Warning -->
+      <div id="story-offline-banner" class="callout-guard" hidden>
+        <div class="callout-icon">⚠</div>
+        <div>
+          <strong>Live Compliance Server Required:</strong> Open this portal via
+          <code>python scripts/serve_dashboard.py --runs-root runs --port 8050</code> at
+          <strong>http://127.0.0.1:8050</strong> to run live Classical &amp; CUDA-Q unlearning (offline benchmark graphs are still available under <strong>Technical Benchmarks</strong>).
+        </div>
+      </div>
+
+      <!-- Visual 4-Act Story Progress Stepper -->
+      <div class="story-stepper card" role="navigation" aria-label="4-Act Compliance Story Progress">
+        <button class="act-step active" data-act="1">
+          <span class="act-num">1</span>
+          <span class="act-text">
+            <strong>Act 1 · Office Pipeline</strong>
+            <small>Normal Mailroom Routing</small>
+          </span>
+        </button>
+        <div class="act-connector"></div>
+        <button class="act-step" data-act="2">
+          <span class="act-num">2</span>
+          <span class="act-text">
+            <strong>Act 2 · Compliance Incident</strong>
+            <small>Select Urgent Ticket</small>
+          </span>
+        </button>
+        <div class="act-connector"></div>
+        <button class="act-step" data-act="3">
+          <span class="act-num">3</span>
+          <span class="act-text">
+            <strong>Act 3 · Erasure Showdown</strong>
+            <small>Classical vs. CUDA-Q</small>
+          </span>
+        </button>
+        <div class="act-connector"></div>
+        <button class="act-step" data-act="4">
+          <span class="act-num">4</span>
+          <span class="act-text">
+            <strong>Act 4 · Auditor's Verdict</strong>
+            <small>Ghost Memorization Check</small>
+          </span>
+        </button>
+      </div>
+
+      <!-- ======================= ACT 1: THE OFFICE PIPELINE ======================= -->
+      <section id="act-panel-1" class="act-panel active">
+        <div class="hero-card card">
+          <div class="hero-content">
+            <span class="badge badge-classical">ACT 1 · NORMAL OPERATIONS</span>
+            <h1>Meridian Corp Automated Expense-Voucher Mailroom</h1>
+            <p class="hero-lead">
+              Every day, Meridian Corp scans <strong>4,820 handwritten employee expense vouchers</strong> and routes them
+              across <strong>10 corporate departments (codes <code>0–9</code>)</strong> using two competing AI engines running in parallel:
+              a production <strong>Classical Neural Network (MLP · 4,810 params)</strong> and an experimental
+              <strong>NVIDIA CUDA-Q 6-Qubit Quantum Classifier (VQC · 178 params)</strong>.
+            </p>
+            <div class="hero-stats" id="act1-engine-stats"></div>
+          </div>
+          <div class="hero-cta-box">
+            <div class="urgent-alert-box">
+              <div class="urgent-pulse"><span class="pulse-dot"></span> 3 URGENT COMPLIANCE TICKETS IN INBOX</div>
+              <p class="muted">GDPR offboarding, a corrupted Finance scanner, and an M&amp;A audit require immediate AI data erasure.</p>
+              <button class="btn btn-execute" id="btn-goto-act2">Open Urgent Compliance Inbox → Act 2</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Department Routing Directory (0-9) -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Corporate Department Routing Directory (Handwritten Codes <code>0–9</code>)</h2>
+              <p class="muted">Each scanned <code>8×8</code> handwritten digit routes an employee check or voucher to its owning department.</p>
+            </div>
+            <div class="inline-controls">
+              <button id="btn-cycle-mailroom" class="btn btn-secondary btn-sm">↻ Scan Next Mailroom Batch</button>
+            </div>
+          </div>
+          <div id="dept-directory-pills" class="dept-pills"></div>
+        </div>
+
+        <!-- Incoming Mailroom Stream -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Live Incoming Mailroom Stream</h2>
+              <p class="muted">Real held-out <code>8×8</code> scanned vouchers being routed live by both Classical MLP and NVIDIA CUDA-Q VQC.</p>
+            </div>
+            <span class="badge badge-pass" id="mailroom-live-status">● Both Routing Engines Nominal</span>
+          </div>
+          <div id="mailroom-stream-grid" class="mailroom-grid"></div>
+        </div>
+      </section>
+
+      <!-- ======================= ACT 2: THE COMPLIANCE INCIDENT ======================= -->
+      <section id="act-panel-2" class="act-panel">
+        <div class="section-header">
+          <div>
+            <span class="badge badge-fail">ACT 2 · URGENT COMPLIANCE INBOX</span>
+            <h1 style="margin-top:4px;">Select an Office Compliance Incident</h1>
+            <p class="muted">Choose one of three real-world corporate erasure tickets below. Loading a ticket injects its affected vouchers into the active session so you can inspect memorization before erasure.</p>
+          </div>
+          <div class="inline-controls">
+            <button class="btn btn-secondary" data-nav-act="1">← Back to Mailroom</button>
+            <button class="btn btn-primary" id="btn-goto-act3" disabled>Proceed to Erasure Showdown → Act 3</button>
+          </div>
+        </div>
+
+        <!-- 3 Playable Incident Ticket Cards -->
+        <div id="scenario-cards-grid" class="grid-3"></div>
+
+        <!-- Loaded Incident Evidence + Interactive 28x28 Voucher Pad -->
+        <div class="grid-2" style="margin-top:16px;">
+          <!-- Left: Affected Records Evidence -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 id="evidence-title">Incident Evidence File</h2>
+                <p class="muted" id="evidence-subtitle">Click <strong>Load Incident Ticket</strong> above to inspect the affected vouchers and pre-erasure AI memorization.</p>
+              </div>
+              <span id="evidence-badge" class="badge badge-neutral">No Ticket Loaded</span>
+            </div>
+
+            <div id="evidence-empty" class="studio-empty-state">
+              <div class="empty-icon">📁</div>
+              <div><strong>Select a Compliance Ticket Above</strong></div>
+              <p class="muted">Ticket #402 (Alex Rivera GDPR), Ticket #409 (Corrupted Finance Scanner), or Ticket #415 (M&amp;A Dept 3 Purge).</p>
+            </div>
+
+            <div id="evidence-loaded" hidden>
+              <div id="evidence-before-metrics" class="before-metrics-row"></div>
+              <div class="mini-chart-title" style="margin-top:12px;">Affected Scanned Vouchers (click any voucher to load into the Interactive Pad →)</div>
+              <div id="evidence-voucher-grid" class="evidence-voucher-grid"></div>
+            </div>
+          </div>
+
+          <!-- Right: Interactive 28x28 -> 8x8 Voucher Pad -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Interactive Voucher Pad (<code>28×28</code> → <code>8×8</code> Scanner)</h2>
+                <p class="muted">Hand-draw a routing digit or stamp an employee signature to test live Classical vs. CUDA-Q routing.</p>
+              </div>
+              <div class="inline-controls">
+                <button id="btn-vpad-draw" class="btn btn-secondary btn-sm active-tool">✎ Draw</button>
+                <button id="btn-vpad-erase" class="btn btn-secondary btn-sm">⌫ Erase</button>
+                <button id="btn-vpad-clear" class="btn btn-secondary btn-sm">Clear</button>
+              </div>
+            </div>
+
+            <div class="vpad-quick-row">
+              <button id="btn-stamp-alex" class="btn btn-secondary btn-sm">★ Stamp Alex Rivera Signature</button>
+              <button id="btn-stamp-smudge" class="btn btn-secondary btn-sm">▒ Apply Scanner Smudge</button>
+              <button id="btn-vpad-load-incident" class="btn btn-secondary btn-sm">Load Incident Voucher</button>
+            </div>
+
+            <div class="vpad-workspace">
+              <div class="vpad-canvas-col">
+                <canvas id="voucher-pad-28" width="224" height="224" class="digit-pad" title="Draw a handwritten routing code 0-9"></canvas>
+                <div class="vpad-preview-row">
+                  <canvas id="voucher-preview-8" width="48" height="48" class="preview-8x8"></canvas>
+                  <div class="muted" style="font-size:11px; line-height:1.35;">
+                    <strong>8×8 Scanner Feed</strong><br>
+                    <span id="vpad-caption">Draw a digit or click a voucher</span>
+                  </div>
+                </div>
+              </div>
+              <div class="vpad-preds-col">
+                <div class="sandbox-col" style="margin-bottom:10px;">
+                  <div class="sandbox-col-head">
+                    <span class="badge badge-classical">Classical MLP</span>
+                    <strong id="vpad-cls-pred" class="mono-pred">—</strong>
+                  </div>
+                  <div id="vpad-cls-bars" class="prob-bars"></div>
+                </div>
+                <div class="sandbox-col">
+                  <div class="sandbox-col-head">
+                    <span class="badge badge-quantum">CUDA-Q VQC</span>
+                    <strong id="vpad-qml-pred" class="mono-pred">—</strong>
+                  </div>
+                  <div id="vpad-qml-bars" class="prob-bars"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================= ACT 3: THE ERASURE SHOWDOWN ======================= -->
+      <section id="act-panel-3" class="act-panel">
+        <div class="section-header">
+          <div>
+            <span class="badge badge-quantum">ACT 3 · AI COMPLIANCE OFFICER CONSOLE</span>
+            <h1 style="margin-top:4px;">The Erasure Showdown: Classical vs. NVIDIA CUDA-Q</h1>
+            <p class="muted" id="act3-ticket-banner">Configure your corporate erasure strategy and CUDA-Q simulation hardware, then execute synchronized scrubbing on both AI engines.</p>
+          </div>
+          <div class="inline-controls">
+            <button class="btn btn-secondary" data-nav-act="2">← Back to Incident</button>
+            <button class="btn btn-primary" id="btn-goto-act4" disabled>Review Auditor's Verdict → Act 4</button>
+          </div>
+        </div>
+
+        <!-- Compliance Officer Command Bar -->
+        <div class="card execute-card">
+          <div class="showdown-controls">
+            <div class="studio-control-group">
+              <span class="filter-label">Unlearning Strategy</span>
+              <select id="story-method" class="studio-select">
+                <option value="neggrad_plus">NegGrad+ (Gradient Ascent + Retain Repair)</option>
+                <option value="finetune">Retain-Set Fine-Tuning (Warm Start Only)</option>
+                <option value="gradient_ascent">Gradient Ascent (Diagnostic — No Repair)</option>
+                <option value="exact_retrain">Exact Retain Retrain (Gold Standard)</option>
+              </select>
+            </div>
+
+            <div class="studio-control-group">
+              <span class="filter-label">CUDA-Q Execution Mode</span>
+              <div class="segmented" role="group" aria-label="CUDA-Q execution mode">
+                <button class="seg-btn active" data-story-qmode="noiseless">Noiseless Statevector</button>
+                <button class="seg-btn" data-story-qmode="noisy">Noisy Quantum Hardware (density-matrix · p=0.005 · 1024 shots)</button>
+              </div>
+            </div>
+
+            <div class="showdown-cta-wrap">
+              <button id="btn-exec-corporate-erasure" class="btn btn-execute" disabled>
+                ⚡ Execute Corporate Erasure
+              </button>
+            </div>
+          </div>
+
+          <div id="story-progress" class="progress-steps" hidden>
+            <div class="step-item" data-step="1"><span class="step-dot"></span>Isolating Incident Vouchers</div>
+            <div class="step-item" data-step="2"><span class="step-dot"></span>Scrubbing Classical MLP</div>
+            <div class="step-item" data-step="3"><span class="step-dot"></span>Scrubbing NVIDIA CUDA-Q VQC</div>
+            <div class="step-item" data-step="4"><span class="step-dot"></span>Auditing Against Clean Reference</div>
+          </div>
+          <div id="story-error-box" class="error-banner" hidden></div>
+        </div>
+
+        <!-- Side-by-Side Live Erasure Showdown Results -->
+        <div id="showdown-empty" class="card studio-empty-state" style="margin-top:16px;">
+          <div class="empty-icon">⚡</div>
+          <div><strong>Ready to Execute Corporate Erasure</strong></div>
+          <p class="muted">Select an unlearning strategy and CUDA-Q mode above, then click <strong>Execute Corporate Erasure</strong> to watch Classical MLP and CUDA-Q VQC scrub the incident records head-to-head.</p>
+        </div>
+
+        <div id="showdown-results" hidden style="margin-top:16px;">
+          <div class="grid-2">
+            <!-- Classical Engine Card -->
+            <div class="card showdown-engine-card classical-border">
+              <div class="card-header">
+                <div>
+                  <span class="badge badge-classical">CLASSICAL ENGINE</span>
+                  <h3 style="margin-top:4px;">Production MLP Neural Network (4,810 params)</h3>
+                </div>
+                <strong id="sd-cls-time" class="mono-pred">—</strong>
+              </div>
+              <div id="sd-cls-metrics" class="sd-kpi-row"></div>
+              <div class="mini-chart-title" style="margin-top:10px;">Erased Voucher Confidence Drop (Before → After vs. Clean Reference)</div>
+              <div id="sd-cls-conf-bar"></div>
+            </div>
+
+            <!-- Quantum Engine Card -->
+            <div class="card showdown-engine-card quantum-border">
+              <div class="card-header">
+                <div>
+                  <span class="badge badge-quantum">QUANTUM ENGINE</span>
+                  <h3 style="margin-top:4px;" id="sd-qml-title">NVIDIA CUDA-Q 6-Qubit VQC (178 params)</h3>
+                </div>
+                <strong id="sd-qml-time" class="mono-pred">—</strong>
+              </div>
+              <div id="sd-qml-metrics" class="sd-kpi-row"></div>
+              <div class="mini-chart-title" style="margin-top:10px;">Erased Voucher Confidence Drop (Before → After vs. Clean Reference)</div>
+              <div id="sd-qml-conf-bar"></div>
+            </div>
+          </div>
+
+          <!-- Combined Visual Comparison Charts -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Before vs. After Erasure Evidence &amp; Department Routing Shift</h3>
+                <p class="muted">Comparing post-erasure confidence on the targeted vouchers against the clean reference model that never saw them.</p>
+              </div>
+              <button class="btn btn-primary" id="btn-showdown-to-act4">Inspect Independent Auditor's Verdict → Act 4</button>
+            </div>
+            <div class="impact-charts-grid">
+              <div>
+                <div class="mini-chart-title">Target Voucher Confidence: Before → After vs. Clean Retrain</div>
+                <div id="chart-story-conf" class="chart-host"></div>
+              </div>
+              <div>
+                <div class="mini-chart-title">10-Department Routing Distribution After Erasure</div>
+                <div id="chart-story-dist" class="chart-host"></div>
+              </div>
+            </div>
+            <div class="mini-chart-title" style="margin-top:14px;">Scrubbed Voucher Evidence Tiles (Before → After Confidence)</div>
+            <div id="story-voucher-strip" class="impact-sample-strip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================= ACT 4: THE AUDITOR'S VERDICT ======================= -->
+      <section id="act-panel-4" class="act-panel">
+        <div class="section-header">
+          <div>
+            <span class="badge badge-pqk">ACT 4 · INDEPENDENT PRIVACY AUDITOR</span>
+            <h1 style="margin-top:4px;">The Auditor's Verdict: "Ghost Memorization" Check</h1>
+            <p class="muted">An independent auditor runs the frozen M3 stratified permutation &amp; reference-calibrated tests to check whether mathematical "ghost traces" of the erased records remain detectable.</p>
+          </div>
+          <div class="inline-controls">
+            <button class="btn btn-secondary" data-nav-act="3">← Re-Run with Another Strategy</button>
+            <button class="btn btn-secondary" id="btn-download-cert-md">↓ Executive Report (.md)</button>
+            <button class="btn btn-primary" id="btn-download-cert-json">↓ Signed Certificate (JSON)</button>
+          </div>
+        </div>
+
+        <div id="verdict-empty" class="card studio-empty-state">
+          <div class="empty-icon">⚖️</div>
+          <div><strong>Awaiting Erasure Execution</strong></div>
+          <p class="muted">Complete Act 3 (Execute Corporate Erasure) to generate the Independent Privacy Auditor's mathematical compliance verdict.</p>
+        </div>
+
+        <div id="verdict-content" hidden>
+          <!-- Signed Certificate Banner -->
+          <div class="card cert-banner">
+            <div>
+              <div class="filter-label" style="margin:0;">Signed Compliance Certificate ID</div>
+              <div class="cert-id-title"><code id="act4-receipt-id">—</code> · <span id="act4-ticket-title">—</span></div>
+              <div class="muted" id="act4-meta-line">—</div>
+            </div>
+            <div class="inline-controls">
+              <button class="btn btn-secondary" id="btn-replay-incident">↻ Replay Another Office Incident</button>
+            </div>
+          </div>
+
+          <!-- Dramatic Side-by-Side Audit Verdict Cards -->
+          <div class="grid-2">
+            <div id="act4-classical-verdict" class="verdict-hero-card"></div>
+            <div id="act4-quantum-verdict" class="verdict-hero-card"></div>
+          </div>
+
+          <!-- Quantum Noise Insight Callout -->
+          <div id="act4-noise-callout" class="noise-insight-box"></div>
+
+          <!-- Business Impact Summary -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Business Impact Summary — Mailroom Operations Continuity</h2>
+                <p class="muted">Did scrubbing the incident records keep Meridian Corp's remaining departments routing payments accurately—and how much compute time was saved over full retraining?</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="btn-test-in-pad">Test Scrubbed Models in Voucher Pad →</button>
+            </div>
+            <div id="act4-business-impact" class="utility-gauge-grid"></div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- WORKSPACE 2: TECHNICAL BENCHMARKS (ALL EXISTING CHARTS PRESERVED)      -->
+    <!-- ====================================================================== -->
+    <section id="workspace-analytics" class="workspace">
+      <div class="callout-guard">
+        <div class="callout-icon">ⓘ</div>
+        <div>
+          <strong>Statistical Audit Interpretation Guard:</strong>
+          A verdict of <code>NO_EVIDENCE_OF_DIFFERENCE</code> is <strong>not</strong> a formal certificate of forgetting.
+          Always interpret audit pass rates alongside empirical audit power on deliberately under-unlearned checkpoints
+          (<code>original</code>, <code>unchanged_control</code>, <code>dup3_stress</code>) and utility-gate outcomes (<code>FAILED_UTILITY</code>).
+        </div>
+      </div>
+
+      <!-- PAGE 1: OVERVIEW -->
+      <section id="page-overview" class="page active">
+        <div class="section-header">
+          <div>
+            <h1>Benchmark Overview</h1>
+            <p class="muted">Side-by-side comparison of Classical ML and Quantum ML (CUDA-Q VQC &amp; PQK) unlearning under the frozen M3 two-family Holm protocol.</p>
+          </div>
+          <button class="btn btn-primary" data-jump="graphs">Open Graphing Studio →</button>
+        </div>
+
+        <div id="kpi-grid" class="kpi-grid"></div>
+        <div class="grid-3" id="track-cards"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Headline Comparison: Utility vs. Empirical Audit Power</h2>
+              <p class="muted">Compare held-out test accuracy (bars) and Reference-Calibrated / Primary detection on <code>dup3_stress</code> across all runs.</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" data-jump="graphs">Explore All 6 Interactive Charts →</button>
+          </div>
+          <div id="chart-overview-headline" class="chart-host chart-md"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Null-Distribution Calibration Summary (<code>reference_a</code> vs. <code>reference_b</code>)</h2>
+              <p class="muted">Verifying Type I error control under variational initialization variance and finite-shot noise before scaling confirmatory sweeps.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="table-null-cal"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: GRAPHING STUDIO -->
+      <section id="page-graphs" class="page">
+        <div class="section-header">
+          <div>
+            <h1>Interactive Graphing Studio</h1>
+            <p class="muted">Filter Classical vs. Quantum runs, toggle audit families, hover any point for exact metrics, or export any figure as SVG.</p>
+          </div>
+          <div class="header-controls">
+            <div class="segmented" role="group" aria-label="Audit Family">
+              <button class="seg-btn active" data-family="primary">Primary Holm</button>
+              <button class="seg-btn" data-family="rc">Reference-Calibrated (RC)</button>
+            </div>
+            <button id="btn-reset-filters" class="btn btn-secondary btn-sm">Reset Filters</button>
+          </div>
+        </div>
+
+        <div class="card filter-bar">
+          <div class="filter-group">
+            <div class="filter-label">Track Preset</div>
+            <div class="pill-row" id="track-preset-pills">
+              <button class="pill active" data-preset="all">All Runs</button>
+              <button class="pill" data-preset="track_a">Track A (VQC vs. MLP)</button>
+              <button class="pill" data-preset="track_b">Track B (PQK vs. RBF-LogReg)</button>
+              <button class="pill" data-preset="noise">Noise Ablation (Noiseless vs. Noisy VQC)</button>
+              <button class="pill" data-preset="pilots">15-Replicate Pilots Only</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <div class="filter-label">Active Runs (toggle to include/exclude in all graphs)</div>
+            <div class="pill-row" id="run-toggle-pills"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Custom Classical vs. QML Comparison Plot</h2>
+              <p class="muted">Choose any condition and metric axis to compare all active runs side-by-side.</p>
+            </div>
+            <div class="inline-controls">
+              <label class="select-wrap">
+                <span>Condition</span>
+                <select id="custom-condition"></select>
+              </label>
+              <label class="select-wrap">
+                <span>Metric</span>
+                <select id="custom-metric">
+                  <option value="test_acc_mean">Held-Out Test Accuracy</option>
+                  <option value="retain_acc_mean">Retain-Set Accuracy</option>
+                  <option value="test_logloss_mean">Held-Out Test Log-Loss</option>
+                  <option value="forget_logloss_mean">Forget-Set Mean Log-Loss</option>
+                  <option value="delta_test_acc_vs_orig">Δ Test Accuracy vs. Original</option>
+                  <option value="primary_any_verdict_rate">Primary Audit Detection Rate</option>
+                  <option value="rc_any_verdict_rate">RC Audit Detection Rate</option>
+                  <option value="gated_pass_rate">Gated Audit Pass Rate (NONE)</option>
+                  <option value="mia_auc_mean">MIA AUC (Member Lower)</option>
+                  <option value="fit_seconds_mean">Wall-Clock Fit Time (s)</option>
+                  <option value="rel_runtime_vs_retrain">Relative Runtime (× Retrain)</option>
+                </select>
+              </label>
+              <button class="btn btn-secondary btn-sm btn-export-svg" data-target="chart-custom">↓ SVG</button>
+            </div>
+          </div>
+          <div id="chart-custom" class="chart-host chart-md"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>1. Forgetting vs. Utility Pareto Trade-Off</h3>
+                <p class="muted">Mean forget-set log-loss (log scale) vs. held-out test accuracy across all conditions. Diamonds = <code>reference_a</code>; crosses = utility-gate failures.</p>
+              </div>
+              <button class="btn btn-secondary btn-sm btn-export-svg" data-target="chart-tradeoff">↓ SVG</button>
+            </div>
+            <div id="chart-tradeoff" class="chart-host chart-lg"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>2. Empirical Audit Power vs. Null False-Verdict Rate</h3>
+                <p class="muted">Detection rates on <code>reference_a</code> (null, dashed α = 0.05), <code>original</code>, <code>finetune_k1</code>, and <code>dup3_stress</code>.</p>
+              </div>
+              <button class="btn btn-secondary btn-sm btn-export-svg" data-target="chart-power">↓ SVG</button>
+            </div>
+            <div id="chart-power" class="chart-host chart-lg"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>3. Utility Preservation Across Unlearning Methods</h3>
+                <p class="muted">Paired Δ test accuracy (percentage points vs. <code>original</code>). Dashed red line = −2.0 pp utility gate threshold.</p>
+              </div>
+              <button class="btn btn-secondary btn-sm btn-export-svg" data-target="chart-utility-delta">↓ SVG</button>
+            </div>
+            <div id="chart-utility-delta" class="chart-host chart-lg"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>4. Computational &amp; Quantum Circuit Cost vs. Full Retraining</h3>
+                <p class="muted">Relative wall-clock runtime (and quantum circuit evaluation ratio for QML) normalized to <code>reference_a = 1.00×</code>.</p>
+              </div>
+              <div class="inline-controls">
+                <label class="select-wrap">
+                  <span>Cost Basis</span>
+                  <select id="cost-basis">
+                    <option value="rel_runtime_vs_retrain">Wall-Clock Ratio (× Retrain)</option>
+                    <option value="rel_circuit_evals_vs_retrain">Quantum Circuit Ratio (× Retrain)</option>
+                    <option value="fit_seconds_mean">Absolute Wall-Clock Time (s)</option>
+                  </select>
+                </label>
+                <button class="btn btn-secondary btn-sm btn-export-svg" data-target="chart-compute">↓ SVG</button>
+              </div>
+            </div>
+            <div id="chart-compute" class="chart-host chart-lg"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>5. Per-Replicate p-Value Calibration (ECDF vs. Uniform)</h3>
+                <p class="muted">Empirical CDF of stratified Mann–Whitney p-values. <code>reference_a</code> should track the dashed Uniform(0,1) diagonal; memorized models bow above it.</p>
+              </div>
+              <div class="inline-controls">
+                <label class="select-wrap">
+                  <span>Run</span>
+                  <select id="ecdf-run-select"></select>
+                </label>
+                <button class="btn btn-secondary btn-sm btn-export-svg" data-target="chart-ecdf">↓ SVG</button>
+              </div>
+            </div>
+            <div id="chart-ecdf" class="chart-host chart-lg"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>6. Quantum Noise Ablation (Noiseless vs. Depolarizing p=0.005, 1024 Shots)</h3>
+                <p class="muted">Effect of gate depolarization and finite shots on test accuracy, forget-loss shift, and residual memorization detectability.</p>
+              </div>
+              <button class="btn btn-secondary btn-sm btn-export-svg" data-target="chart-noise">↓ SVG</button>
+            </div>
+            <div id="chart-noise" class="chart-host chart-lg"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 3: DATA EXPLORER -->
+      <section id="page-explorer" class="page">
+        <div class="section-header">
+          <div>
+            <h1>Benchmark Data Explorer</h1>
+            <p class="muted">Search, filter, sort, and export every run × condition metric recorded in the comparative suite.</p>
+          </div>
+          <div class="inline-controls">
+            <button id="btn-export-csv" class="btn btn-secondary btn-sm">↓ Export Filtered CSV</button>
+            <button id="btn-export-json" class="btn btn-secondary btn-sm">↓ Export JSON</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="explorer-toolbar">
+            <input id="explorer-search" type="search" class="search-input" placeholder="Search run, track, model, or condition…" />
+            <label class="select-wrap">
+              <span>Paradigm</span>
+              <select id="explorer-paradigm">
+                <option value="all">All</option>
+                <option value="Classical">Classical ML</option>
+                <option value="Quantum">Quantum ML</option>
+              </select>
+            </label>
+            <label class="select-wrap">
+              <span>Ground Truth</span>
+              <select id="explorer-truth">
+                <option value="all">All</option>
+                <option value="absent">absent (references)</option>
+                <option value="present">present (original / ctrl)</option>
+                <option value="present_amplified">present_amplified (dup3)</option>
+                <option value="unknown">unknown (unlearning)</option>
+              </select>
+            </label>
+            <span id="explorer-count" class="muted"></span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table sortable" id="table-explorer"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 4: PROTOCOL & CIRCUITS -->
+      <section id="page-protocol" class="page">
+        <div class="section-header">
+          <div>
+            <h1>Quantum Architectures &amp; M3 Statistical Protocol</h1>
+            <p class="muted">CUDA-Q circuit specifications, parameter-matching rules, and pre-registered audit guarantees.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Track A: 6-Qubit Amplitude-Encoded VQC (178 Params)</h3>
+                <p class="muted">Per-sample L2-normalized 64-feature amplitude state <code>cudaq.qvector(amps)</code> · 4 layers · circular CX · Pauli Z+X readout (<code>12 → 10</code>).</p>
+              </div>
+            </div>
+            <div class="circuit-box" id="svg-vqc-circuit"></div>
+            <ul class="spec-list">
+              <li><strong>Zero global leakage:</strong> Amplitude encoding normalizes each sample independently (no global PCA fit across forget/retain).</li>
+              <li><strong>Parameter-matched baseline:</strong> <code>VQC</code> (48 quantum + 130 readout = 178 params) vs. <code>MLP [2]</code> (160 params) and unconstrained <code>MLP [64]</code> (4,810 params).</li>
+              <li><strong>Differentiation:</strong> Custom <code>torch.autograd.Function</code> wrapping <code>cudaq.gradients.ParameterShift</code> / <code>CentralDifference</code> (with verified local fallback).</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Track B: 6-Qubit Projected Quantum Kernel (PQK)</h3>
+                <p class="muted">Split-local PCA-6 → Depth-2 Pauli/IQP circuit → 18-dim 1-qubit Pauli expectations <code>(&lt;X&gt;,&lt;Y&gt;,&lt;Z&gt;)</code> → RBF Logistic Regression.</p>
+              </div>
+            </div>
+            <div class="circuit-box" id="svg-pqk-circuit"></div>
+            <ul class="spec-list">
+              <li><strong>Strict split isolation:</strong> PCA-6 is fitted strictly inside each split's <code>fit()</code> call — never globally.</li>
+              <li><strong>Content-addressed caching:</strong> Per-sample quantum embeddings are cached by exact circuit + rounded angle hash, enabling <code>0.00×</code> quantum circuit cost on <code>exact_retrain</code> and <code>reference_b</code>.</li>
+              <li><strong>Classical counterpart:</strong> <code>rbf_logreg</code> uses the identical split-local PCA-6 + RBF kernel + L2 multinomial logistic regression pipeline.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>M3 Statistical Audit Protocol (<code>m3_holm_two_family_v1</code>) &amp; Backend Policy</h3>
+              <p class="muted">Shared across all Classical and Quantum runs for apples-to-apples statistical validity.</p>
+            </div>
+          </div>
+          <div class="grid-3 protocol-grid">
+            <div class="mini-panel">
+              <h4>Two One-Sided Holm Families</h4>
+              <p>Class-stratified permutation tests on <strong>T1</strong> (pooled midrank / MW), <strong>T2</strong> (capped mean at <code>Q_C(0.95)</code>), and exact hypergeometric convolution <strong>T3</strong> (high-tail count above <code>Q_C(0.90)</code>), with <code>α_U = α_O = 0.025</code>.</p>
+            </div>
+            <div class="mini-panel">
+              <h4>Reference-Calibrated (RC) &amp; Utility Gate</h4>
+              <p>Secondary RC family audits <code>d_i = ℓ_M(i) − ℓ_ref_b(i)</code> against an independent retrain. Any derived unlearning model dropping &gt;2.0 pp in retain/test accuracy or tripping the divergence guard is overridden to <code>FAILED_UTILITY</code>.</p>
+            </div>
+            <div class="mini-panel">
+              <h4>CUDA-Q Local Simulation Policy</h4>
+              <p>Auto-selects <code>nvidia</code> (CUDA GPU) → <code>qpp-cpu</code> (CPU) → <code>density-matrix-cpu</code> (with <code>DepolarizationChannel(0.005)</code> &amp; <code>shots_count=1024</code>), with a verified exact local simulator fallback on native Windows.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Meridian Corp · AI Compliance &amp; Right-to-be-Forgotten Portal (powered by <code>unlearnbench</code>)</span>
+      <span>Classical MLP vs. NVIDIA CUDA-Q (`cudaq`) · Light-Mode Enterprise Portal</span>
+    </div>
+  </footer>
+
+  <div id="chart-tooltip" class="tooltip" role="tooltip" hidden></div>
+
+  <script src="data/benchmark_data.js"></script>
+  <script src="charts.js"></script>
+  <script src="story.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

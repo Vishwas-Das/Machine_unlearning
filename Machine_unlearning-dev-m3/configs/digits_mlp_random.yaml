@@ -1,0 +1,20 @@
+# Random-sample forgetting on sklearn's bundled digits dataset (1797 8x8 images, 10 classes).
+# Original model: trained on the full training split.
+# Reference model: trained from scratch on train minus the forget set.
+name: digits_mlp_random
+split_seed: 0              # controls train/test split and forget-set selection
+model_seeds: [0, 1, 2, 3, 4]  # one original + one reference model per seed
+output_dir: runs
+
+data:
+  name: digits
+  test_size: 0.25
+  forget_mode: random
+  forget_fraction: 0.1     # 10% of the training split
+
+model:
+  kind: mlp
+  params:
+    hidden_layer_sizes: [64]
+    max_iter: 300
+    alpha: 0.0001

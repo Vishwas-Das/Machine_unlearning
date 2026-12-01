@@ -1,0 +1,28 @@
+496 tasks
+[     45s] 1/496 H0 n=25 c0
+[    234s] 21/496 H0 n=108 c0
+[    639s] 41/496 H0_logn n=25 c0
+[    809s] 61/496 H0_logn n=108 c0
+[   1114s] 81/496 shift_imb_hard n=25 c0
+[   1270s] 101/496 shift_imb_hard n=108 c4
+[   1502s] 121/496 shift_imb_easy n=50 c0
+[   1734s] 141/496 shift_imb_easy n=250 c4
+[   1930s] 161/496 shift_cov n=108 c0
+[   2175s] 181/496 shift_ccs n=25 c4
+[   2442s] 201/496 shift_ccs n=250 c0
+[   2639s] 221/496 H0_out1_hi n=250 c0
+[   2778s] 241/496 H0_out1_lo n=25 c0
+[   2907s] 261/496 H0_out3_lo n=50 c0
+[   3059s] 281/496 U_tailmass n=108 c0
+[   3226s] 301/496 U_tailmag n=250 c0
+[   3339s] 321/496 U_mix n=25 c0
+[   3445s] 341/496 U_logn n=50 c0
+[   3528s] 361/496 U_tailmass_out1 n=108 c0
+[   3625s] 381/496 U_tailmass_out3 n=250 c0
+[   3704s] 401/496 O_tailmag n=25 c0
+[   3796s] 421/496 O_body n=50 c0
+[   3899s] 441/496 O_mix n=108 c0
+[   4473s] 461/496 O_logn n=250 c0
+[   4537s] 481/496 O_tailmass_out3 n=25 c0
+[   4587s] 496/496 O_tailmass_out3 n=250 c3
+ALL DONE

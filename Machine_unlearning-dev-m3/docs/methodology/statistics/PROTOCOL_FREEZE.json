@@ -1,0 +1,20 @@
+{
+  "protocol_id": "m3_holm_two_family_v1",
+  "frozen_utc": "2026-11-04T02:01:24Z",
+  "git_commit": "90a679e4cc738ab36a9b5a5864d01676e463e66a",
+  "protocol_file": "STATISTICAL_PROTOCOL.md",
+  "protocol_sha256": "352bf92ffe159a5ee913fb821785af6a0274bdd63c4278179b64e7eb54f819a8",
+  "reference_implementation_sha256": "70b3435b06abcf843ed4a1567e3732cc4d4d8c476a7574fabc97213d406a86e5",
+  "analysis_script": "src/unlearnbench/confirmatory_analysis.py",
+  "analysis_script_sha256": "c678cc5d391f87df797f1705f87efe22e128144104f4a1539ecb750993518f6b",
+  "unlearning_methods_doc_sha256": "e68850544161fb13a7d333a82b2ae1c7beae332d97f5363ca09107be30d3485a",
+  "code_sha256": "ed71f14484286ebfec151f8a6723211326f053466b2b52d7c08a9f17740df823",
+  "config_sha256": {
+    "c1_main": "6d2456c2942d5853d8387713a05c9d5936233c9ca2cc54da71d43d72c8e2a65c",
+    "c2_forget20": "128a1674be924137859c163047943bcb08af792a16d1afda1eedfea103af38f7",
+    "c3_weighted_strat": "b121f823c705e2212efe29dcdf24ffec1fe61426f5a5722a5bc75ab4c68b85eb",
+    "c3_weighted_unstrat": "cf004aa5b8297e1dd9e1177ed95984fb612596889de9c594d49cf6cff3ffe211"
+  },
+  "hash_convention": "SHA-256 of file bytes with CRLF normalised to LF; configs: ControlledConfig.hash()",
+  "note": "Confirmatory runs (base seeds 0,1,2) are refused by the runner unless the protocol hash and config hash match this record. No change to any listed file is permitted after this point; changes require a new protocol version and new reserved seeds (DECISION_LOG D10)."
+}

@@ -1,0 +1,15 @@
+{
+  "convergence_warning": false,
+  "file": "reference_seed3.joblib",
+  "fit_seconds": 1.7999241999932565,
+  "hit_max_iter": false,
+  "max_iter": 300,
+  "n_iter": 217,
+  "n_train": 1212,
+  "role": "reference",
+  "seed": 3,
+  "sha256": "7ec203d756c2bb61dcf69872ef1ea089038e12bebbf7078717a1201c01bf0e25",
+  "sklearn_version": "1.9.1",
+  "train_indices_sha256": "99e93e1c598f564547d1785cb084253775f237ecc2fc6e60e22a9148d004b5e6",
+  "trained_on": "retain"
+}

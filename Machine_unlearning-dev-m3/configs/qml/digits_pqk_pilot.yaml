@@ -1,0 +1,60 @@
+# Track B Pilot: 6-qubit Fixed Angle-Encoded Projected Quantum Kernel (PQK) + RBF Logistic Regression.
+# Depth-2 Pauli/IQP circuit, split-local PCA-6 (fitted strictly inside each split), 18-dim
+# (<X_k>, <Y_k>, <Z_k>) embeddings with per-sample caching, and exact retain-set refitting.
+name: qml_digits_pqk_pilot
+base_seed: 6010
+replicates: 15
+output_dir: runs
+save_checkpoints: true
+bootstrap_samples: 1000
+data:
+  name: digits
+  test_size: 0.2
+  audit_size: 0.2
+  audit_cal_fraction: 0.5
+  forget_mode: random
+  forget_fraction: 0.1
+model:
+  kind: pqk
+  preprocessing: constant
+  input_scale: 16.0
+  params:
+    n_qubits: 6
+    depth: 2
+    feature_compression: pca
+    angle_scale: 1.0
+    gamma: scale
+    C: 10.0
+    max_iter: 1000
+    target: auto
+    noise_prob: 0.0
+    shots: 0
+    use_cache: true
+unlearning:
+  finetune_epochs:
+  - 1
+  - 5
+  - 20
+  duplicate_factor: 3
+  methods:
+  - name: exact_retrain
+    function: exact_retrain
+    params: {}
+  - name: neggrad_plus
+    function: neggrad_plus
+    params:
+      beta: 0.9
+      epochs: 2
+      lr: 0.01
+  - name: gradient_ascent
+    function: gradient_ascent
+    params:
+      epochs: 5
+      lr: 0.01
+audit:
+  alpha: 0.05
+  sample_fpr: 0.1
+  protocol: m3_holm_two_family_v1
+  n_permutations: 2999
+  stratify_by_class: true
+  reference_calibrated_family: true

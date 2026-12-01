@@ -1,0 +1,77 @@
+Part A: exact coverage of 95% rate intervals
+   n method            cov@.05   cov@.5   cov@.9 min(grid) mean(grid)   w@.05    w@.5
+   5 wilson              0.977    0.937    0.919     0.859      0.955   0.471   0.618
+   5 clopper_pearson     0.977    1.000    0.991     0.976      0.991   0.567   0.755
+  10 wilson              0.914    0.979    0.930     0.904      0.955   0.327   0.507
+  10 clopper_pearson     0.988    0.979    0.987     0.962      0.983   0.371   0.600
+  20 wilson              0.925    0.959    0.957     0.925      0.954   0.219   0.393
+  20 clopper_pearson     0.984    0.959    0.989     0.959      0.976   0.238   0.446
+  30 wilson              0.939    0.957    0.974     0.930      0.952   0.173   0.332
+  30 clopper_pearson     0.984    0.957    0.992     0.954      0.974   0.186   0.368
+  50 wilson              0.962    0.935    0.970     0.911      0.950   0.129   0.265
+  50 clopper_pearson     0.988    0.967    0.970     0.953      0.968   0.138   0.287
+ 100 wilson              0.966    0.943    0.936     0.921      0.949   0.088   0.191
+ 100 clopper_pearson     0.983    0.965    0.956     0.954      0.965   0.094   0.202
+ 150 wilson              0.943    0.959    0.960     0.935      0.950   0.071   0.158
+ 150 clopper_pearson     0.963    0.959    0.972     0.950      0.962   0.076   0.165
+ 200 wilson              0.967    0.944    0.956     0.933      0.950   0.061   0.137
+ 200 clopper_pearson     0.967    0.960    0.967     0.952      0.961   0.065   0.142
+ 300 wilson              0.955    0.943    0.957     0.941      0.950   0.050   0.112
+ 300 clopper_pearson     0.967    0.957    0.966     0.952      0.959   0.052   0.116
+ 500 wilson              0.950    0.946    0.956     0.943      0.950   0.038   0.087
+ 500 clopper_pearson     0.960    0.956    0.963     0.951      0.958   0.040   0.089
+
+Part B: Monte Carlo coverage of 95% CIs for a mean
+  B normal        n=  5 percentile=0.842  t=0.951  bca=0.845
+  B normal        n= 10 percentile=0.905  t=0.960  bca=0.900
+  B normal        n= 20 percentile=0.924  t=0.949  bca=0.925
+  B normal        n= 50 percentile=0.929  t=0.939  bca=0.929
+  B normal        n=100 percentile=0.933  t=0.942  bca=0.941
+  B normal        n=200 percentile=0.950  t=0.951  bca=0.951
+  B lognormal_s1  n=  5 percentile=0.712  t=0.819  bca=0.736
+  B lognormal_s1  n= 10 percentile=0.802  t=0.839  bca=0.825
+  B lognormal_s1  n= 20 percentile=0.856  t=0.866  bca=0.873
+  B lognormal_s1  n= 50 percentile=0.897  t=0.900  bca=0.907
+  B lognormal_s1  n=100 percentile=0.919  t=0.923  bca=0.924
+  B lognormal_s1  n=200 percentile=0.926  t=0.927  bca=0.921
+  B beta_2_8      n=  5 percentile=0.826  t=0.926  bca=0.828
+  B beta_2_8      n= 10 percentile=0.894  t=0.934  bca=0.901
+  B beta_2_8      n= 20 percentile=0.925  t=0.944  bca=0.925
+  B beta_2_8      n= 50 percentile=0.931  t=0.940  bca=0.936
+  B beta_2_8      n=100 percentile=0.945  t=0.946  bca=0.946
+  B beta_2_8      n=200 percentile=0.941  t=0.945  bca=0.943
+  B loss_mixture  n=  5 percentile=0.384  t=0.396  bca=0.392
+  B loss_mixture  n= 10 percentile=0.554  t=0.570  bca=0.599
+  B loss_mixture  n= 20 percentile=0.695  t=0.698  bca=0.756
+  B loss_mixture  n= 50 percentile=0.841  t=0.839  bca=0.888
+  B loss_mixture  n=100 percentile=0.877  t=0.876  bca=0.901
+  B loss_mixture  n=200 percentile=0.913  t=0.907  bca=0.928
+
+Part C: replicate counts
+  n=50  P(UB<0.10 | p=0.025)=0.282  P(UB<0.10 | p=0.04)=0.130  P(UB<0.10 | p=0.05)=0.077  UB_at_k=0.05n=0.135
+  n=100  P(UB<0.10 | p=0.025)=0.894  P(UB<0.10 | p=0.04)=0.629  P(UB<0.10 | p=0.05)=0.436  UB_at_k=0.05n=0.112
+  n=150  P(UB<0.10 | p=0.025)=0.964  P(UB<0.10 | p=0.04)=0.747  P(UB<0.10 | p=0.05)=0.523  UB_at_k=0.05n=0.102
+  n=200  P(UB<0.10 | p=0.025)=0.995  P(UB<0.10 | p=0.04)=0.893  P(UB<0.10 | p=0.05)=0.700  UB_at_k=0.05n=0.090
+  n=250  P(UB<0.10 | p=0.025)=0.999  P(UB<0.10 | p=0.04)=0.955  P(UB<0.10 | p=0.05)=0.811  UB_at_k=0.05n=0.082
+  n=300  P(UB<0.10 | p=0.025)=1.000  P(UB<0.10 | p=0.04)=0.981  P(UB<0.10 | p=0.05)=0.881  UB_at_k=0.05n=0.081
+  n=400  P(UB<0.10 | p=0.025)=1.000  P(UB<0.10 | p=0.04)=0.998  P(UB<0.10 | p=0.05)=0.969  UB_at_k=0.05n=0.076
+  n=500  P(UB<0.10 | p=0.025)=1.000  P(UB<0.10 | p=0.04)=1.000  P(UB<0.10 | p=0.05)=0.988  UB_at_k=0.05n=0.073
+  n=600  P(UB<0.10 | p=0.025)=1.000  P(UB<0.10 | p=0.04)=1.000  P(UB<0.10 | p=0.05)=0.997  UB_at_k=0.05n=0.070
+  n=50  P(LB>0.05 | p=0.10)=0.384
+  n=100  P(LB>0.05 | p=0.10)=0.549
+  n=150  P(LB>0.05 | p=0.10)=0.746
+  n=200  P(LB>0.05 | p=0.10)=0.793
+  n=250  P(LB>0.05 | p=0.10)=0.879
+  n=300  P(LB>0.05 | p=0.10)=0.930
+  n=400  P(LB>0.05 | p=0.10)=0.977
+  n=500  P(LB>0.05 | p=0.10)=0.992
+  n=600  P(LB>0.05 | p=0.10)=0.997
+  half-width n=50  p=0.5=0.134  p=0.8=0.109  p=0.9=0.085  p=0.95=0.062
+  half-width n=100  p=0.5=0.096  p=0.8=0.078  p=0.9=0.060  p=0.95=0.045
+  half-width n=150  p=0.5=0.079  p=0.8=0.064  p=0.9=0.048  p=0.95=0.037
+  half-width n=200  p=0.5=0.069  p=0.8=0.055  p=0.9=0.042  p=0.95=0.031
+  half-width n=250  p=0.5=0.062  p=0.8=0.049  p=0.9=0.037  p=0.95=0.027
+  half-width n=300  p=0.5=0.056  p=0.8=0.045  p=0.9=0.034  p=0.95=0.025
+  half-width n=400  p=0.5=0.049  p=0.8=0.039  p=0.9=0.030  p=0.95=0.022
+  half-width n=500  p=0.5=0.044  p=0.8=0.035  p=0.9=0.026  p=0.95=0.019
+  half-width n=600  p=0.5=0.040  p=0.8=0.032  p=0.9=0.024  p=0.95=0.018

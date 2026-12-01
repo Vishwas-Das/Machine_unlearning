@@ -1,0 +1,63 @@
+# Track A Classical Parameter-Matched Baseline Pilot: MLP with hidden_layer_sizes=[2] (160 params).
+# Matches the 120-200 trainable parameter budget of AmplitudeVQCClassifier (178 params) and uses
+# the same base_seed (6000) as digits_vqc_pilot.yaml for paired split comparisons.
+name: classical_digits_mlp_matched_pilot
+base_seed: 6000
+replicates: 15
+output_dir: runs
+save_checkpoints: true
+bootstrap_samples: 1000
+data:
+  name: digits
+  test_size: 0.2
+  audit_size: 0.2
+  audit_cal_fraction: 0.5
+  forget_mode: random
+  forget_fraction: 0.1
+model:
+  kind: mlp
+  preprocessing: constant
+  input_scale: 16.0
+  params:
+    hidden_layer_sizes:
+    - 2
+    max_iter: 500
+    learning_rate_init: 0.01
+    alpha: 0.0001
+unlearning:
+  finetune_epochs:
+  - 1
+  - 5
+  - 20
+  duplicate_factor: 3
+  methods:
+  - name: neggrad_plus
+    function: neggrad_plus
+    params:
+      beta: 0.9
+      epochs: 2
+      lr: 0.01
+  - name: neggrad_plus_e5
+    function: neggrad_plus
+    params:
+      beta: 0.9
+      epochs: 5
+      lr: 0.01
+  - name: scrub
+    function: scrub
+    params:
+      epochs: 5
+      max_epochs: 3
+      lr: 0.01
+  - name: gradient_ascent
+    function: gradient_ascent
+    params:
+      epochs: 5
+      lr: 0.01
+audit:
+  alpha: 0.05
+  sample_fpr: 0.1
+  protocol: m3_holm_two_family_v1
+  n_permutations: 2999
+  stratify_by_class: true
+  reference_calibrated_family: true

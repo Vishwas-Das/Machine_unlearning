@@ -1,0 +1,68 @@
+# QML DEMONSTRATION config: fast end-to-end smoke test (base_seed 5100).
+# 6-qubit Amplitude-Encoded VQC (4 layers, circular CX, Z+X observables -> 178 params).
+# Automatically selects NVIDIA CUDA-Q `nvidia` (GPU) -> `qpp-cpu` (CPU), or local fallback
+# when `cudaq` is unavailable on native Windows.
+name: qml_demo_vqc
+base_seed: 5100
+replicates: 3
+output_dir: runs
+save_checkpoints: true
+bootstrap_samples: 200
+data:
+  name: digits
+  test_size: 0.2
+  audit_size: 0.2
+  audit_cal_fraction: 0.5
+  forget_mode: random
+  forget_fraction: 0.1
+model:
+  kind: vqc
+  preprocessing: constant
+  input_scale: 16.0
+  params:
+    n_qubits: 6
+    n_layers: 4
+    entanglement: cx
+    observables: zx
+    lr: 0.06
+    max_iter: 20
+    batch_size: 128
+    alpha: 0.0001
+    target: auto
+    noise_prob: 0.0
+    shots: 0
+    grad_method: adjoint
+unlearning:
+  finetune_epochs:
+  - 1
+  - 5
+  duplicate_factor: 3
+  methods:
+  - name: neggrad_plus
+    function: neggrad_plus
+    params:
+      beta: 0.9
+      epochs: 2
+      lr: 0.02
+      batch_size: 128
+  - name: scrub
+    function: scrub
+    params:
+      epochs: 3
+      max_epochs: 2
+      lr: 0.02
+      batch_size: 128
+      forget_batch_size: 16
+  - name: gradient_ascent
+    function: gradient_ascent
+    params:
+      epochs: 3
+      lr: 0.02
+      batch_size: 32
+audit:
+  alpha: 0.05
+  sample_fpr: 0.1
+  protocol: m3_holm_two_family_v1
+  n_permutations: 999
+  stratify_by_class: true
+  reference_calibrated_family: true

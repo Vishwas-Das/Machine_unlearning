@@ -1,0 +1,62 @@
+# M3 EXPLORATORY experiment (seed range 3000-3999; see DECISION_LOG D1).
+# Defaults of the unlearning methods: docs/methodology/UNLEARNING_METHODS.md.
+# Same seeds as e3_weighted_strat, UNSTRATIFIED family (comparison).
+output_dir: runs
+save_checkpoints: false
+bootstrap_samples: 2000
+data:
+  name: digits
+  test_size: 0.2
+  audit_size: 0.2
+  audit_cal_fraction: 0.5
+  forget_mode: weighted
+  forget_fraction: 0.1
+  forget_class_weights:
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 4
+  - 4
+model:
+  kind: mlp
+  preprocessing: constant
+  input_scale: 16.0
+  params:
+    hidden_layer_sizes:
+    - 64
+    max_iter: 300
+    alpha: 0.0001
+unlearning:
+  finetune_epochs:
+  - 1
+  - 5
+  - 20
+  duplicate_factor: 3
+  methods:
+  - name: neggrad_plus
+    function: neggrad_plus
+    params: {}
+  - name: neggrad_plus_e5
+    function: neggrad_plus
+    params:
+      epochs: 5
+  - name: scrub
+    function: scrub
+    params: {}
+  - name: gradient_ascent
+    function: gradient_ascent
+    params: {}
+audit:
+  alpha: 0.05
+  sample_fpr: 0.1
+  protocol: m3_holm_two_family_v1
+  n_permutations: 9999
+  stratify_by_class: false
+name: m3x_e3_weighted_unstrat
+base_seed: 3400
+replicates: 40

@@ -1,0 +1,6 @@
+# Source and docs use LF; run outputs are stored byte-for-byte.
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+runs/** -text
